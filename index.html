@@ -1,353 +1,1401 @@
-<!-- ... existing code ... -->
-          <div class="bg-white/5 rounded-xl p-3">
-            <h4 class="font-black text-emerald-300 text-sm mb-1">2. 每回合兩動流程</h4>
-            <p class="font-bold text-amber-300 mt-1">【第一動：三選一】</p>
-            <ul class="list-disc pl-4 space-y-1 mb-2">
-              <li><strong>出同點數牌</strong>：打出任意張數點數相同的牌（可搭同色鬼牌，且當次打出的每張牌必須對應不同花色，最多 4 張）。</li>
-              <li><strong>出同花順</strong>：打出至少 3 張同花色且點數連續的牌（A 可接 2 組成 <strong>A-2-3</strong>，或接在 K 後組成 <strong>Q-K-A</strong>，但<strong>不可 K-A-2 循環相連</strong>；可搭同色鬼牌補齊缺口）。</li>
-              <li><strong>喊出攤牌</strong>：當你手牌 <strong>≤ 3 張</strong> 時，可選擇直接攤牌結束本回合！</li>
-            </ul>
-            <p class="font-bold text-sky-300">【第二動：二選一（未攤牌時執行）】</p>
-            <ul class="list-disc pl-4 space-y-1">
-              <li><strong>從牌庫抽牌</strong>：抽取 1 張暗牌。</li>
-              <li><strong>從棄牌區撿牌</strong>：拿取 1 張牌（<strong>僅限首回合翻開的起始牌，或上一位玩家剛剛打出的棄牌</strong>，不可撿取自己本回合第一動剛打出的牌）。<strong>若設定開啟「撿牌明牌展示」，撿起的牌將標記為「明牌」並持續公開展示給所有玩家，直到將該牌打出為止。</strong></li>
-            </ul>
-          </div>
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>攤牌對決 - 經典撲克策略手遊</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap');
 
-          <div class="bg-white/5 rounded-xl p-3">
-<!-- ... existing code ... -->
-      <!-- Discard Zone (Pickable from previous player / initial turn + Current player's pending discard) -->
-      <div class="flex flex-col items-center">
-        <div class="flex items-center gap-2 sm:gap-3">
-          <!-- Pickable Cards Pool (Initial Turn 1 Card OR Previous Player's Discards) -->
-          <div id="pickable-zone-wrapper" onclick="handlePickableZoneTap()" class="flex flex-col items-center cursor-pointer group">
-            <div id="pickable-cards-display" class="min-w-[66px] sm:min-w-[78px] h-[88px] sm:h-[104px] rounded-xl border-2 border-dashed border-white/25 bg-black/25 flex items-center justify-center p-1 transition-all">
-              <!-- Rendered dynamically -->
-            </div>
-            <span id="pickable-zone-label" class="text-[10px] font-bold text-emerald-200/80 mt-1 text-center max-w-[110px] truncate">可撿取棄牌</span>
-          </div>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
 
-          <!-- Current Turn Pending Discard (Not pickable by current player) -->
-          <div id="pending-discard-wrapper" class="hidden flex-col items-center">
-            <div id="pending-discard-display" class="min-w-[66px] sm:min-w-[78px] h-[88px] sm:h-[104px] rounded-xl border border-white/15 bg-black/35 flex items-center justify-center p-1 opacity-85">
-              <!-- Rendered dynamically -->
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      font-family: 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: radial-gradient(circle at 50% 35%, #115e3b 0%, #063822 65%, #021d11 100%);
+      color: #ffffff;
+    }
+
+    .app-shell {
+      width: 100%;
+      height: 100dvh;
+      padding-top: env(safe-area-inset-top, 0px);
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    /* Card Styles */
+    .playing-card {
+      position: relative;
+      background: linear-gradient(160deg, #ffffff 0%, #f1f5f9 100%);
+      border-radius: 10px;
+      border: 1.5px solid #cbd5e1;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35);
+      transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.16s ease, border-color 0.16s ease;
+      flex-shrink: 0;
+    }
+
+    .playing-card.selected {
+      transform: translateY(-18px) scale(1.04);
+      border: 2.5px solid #fbbf24;
+      box-shadow: 0 12px 22px rgba(251, 191, 36, 0.55);
+      z-index: 30 !important;
+    }
+
+    .playing-card.revealed-card {
+      border: 2px solid #f59e0b;
+      box-shadow: 0 0 12px rgba(245, 158, 11, 0.45);
+    }
+
+    .card-back {
+      background: repeating-linear-gradient(
+        45deg,
+        #1e3a8a,
+        #1e3a8a 5px,
+        #1d4ed8 5px,
+        #1d4ed8 10px
+      );
+      border: 2px solid #93c5fd;
+      border-radius: 8px;
+      box-shadow: 0 3px 8px rgba(0, 0, 0, 0.4);
+    }
+
+    .pickable-glow {
+      animation: pulseGlow 1.5s infinite ease-in-out;
+    }
+
+    @keyframes pulseGlow {
+      0%, 100% { box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.6), 0 0 14px rgba(251, 191, 36, 0.5); }
+      50% { box-shadow: 0 0 0 4px rgba(251, 191, 36, 0.95), 0 0 24px rgba(251, 191, 36, 0.85); }
+    }
+
+    /* Custom Scrollbar for Modals */
+    .modal-scroll::-webkit-scrollbar {
+      width: 4px;
+    }
+    .modal-scroll::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.25);
+      border-radius: 4px;
+    }
+  </style>
+</head>
+<body>
+  <!-- Error Fallback Banner -->
+  <div id="debug-error-banner" class="hidden fixed top-0 inset-x-0 z-[999] bg-rose-700 text-white text-xs px-3 py-2 font-bold shadow-lg"></div>
+
+  <div class="app-shell max-w-lg mx-auto relative">
+    <!-- Top Header -->
+    <header class="flex items-center justify-between px-3 py-2 bg-black/35 backdrop-blur-md border-b border-white/10 shrink-0">
+      <div class="flex items-center gap-2">
+        <span class="text-lg">🃏</span>
+        <div>
+          <h1 class="text-sm font-black tracking-wide text-amber-300 leading-tight">攤牌對決</h1>
+          <p id="header-round-info" class="text-[11px] text-emerald-200 font-bold leading-tight">第 1 / 30 回合</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5">
+        <button onclick="openRules()" class="min-h-[40px] px-2.5 rounded-xl bg-white/10 hover:bg-white/20 active:scale-95 text-xs font-bold text-white border border-white/15 flex items-center gap-1">
+          <span>📖</span><span>規則</span>
+        </button>
+        <button onclick="openSettings()" class="min-h-[40px] px-2.5 rounded-xl bg-amber-400/20 hover:bg-amber-400/30 active:scale-95 text-xs font-bold text-amber-200 border border-amber-400/30 flex items-center gap-1">
+          <span>⚙️</span><span>設定</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Opponents Zone -->
+    <section id="opponents-zone" class="grid grid-cols-2 sm:grid-cols-3 gap-2 px-2.5 pt-2 shrink-0">
+      <!-- Populated dynamically -->
+    </section>
+
+    <!-- Center Table Zone -->
+    <main class="flex-1 flex flex-col items-center justify-center px-3 py-1 min-h-0">
+      <!-- Turn Status Banner -->
+      <div id="turn-banner" class="w-full max-w-sm text-center px-3 py-1.5 mb-2 rounded-full bg-black/45 border border-white/15 text-xs font-bold text-amber-200 shadow-md truncate">
+        準備開局...
+      </div>
+
+      <!-- Piles Container -->
+      <div class="flex items-center justify-center gap-3 w-full">
+        <!-- Draw Pile -->
+        <div class="flex flex-col items-center">
+          <div id="draw-pile-box" onclick="handleDrawPileTap()" class="w-16 h-24 sm:w-20 sm:h-28 card-back flex flex-col items-center justify-center cursor-pointer active:scale-95 transition-transform relative">
+            <span class="text-xl">🂠</span>
+            <span id="draw-count-badge" class="mt-1 px-2 py-0.5 rounded-full bg-black/70 text-[11px] font-black text-amber-300">36</span>
+          </div>
+          <span class="text-[11px] text-emerald-200 font-bold mt-1">牌庫抽牌</span>
+        </div>
+
+        <!-- Pickable Discard Slot (Previous Player's Discard or Turn 1 Starter) -->
+        <div class="flex flex-col items-center">
+          <div id="pickable-zone" class="min-w-[68px] h-24 sm:h-28 px-2 rounded-xl bg-black/30 border border-dashed border-amber-300/40 flex items-center justify-center gap-1.5">
+            <span class="text-[11px] text-white/40 font-bold">無可撿牌</span>
+          </div>
+          <span id="pickable-zone-label" class="text-[11px] text-amber-300 font-bold mt-1">上家棄牌(可撿)</span>
+        </div>
+
+        <!-- Pending Discard Slot (Current Turn Move 1 Discard - NOT Pickable by Self) -->
+        <div class="flex flex-col items-center">
+          <div id="pending-zone" class="min-w-[68px] h-24 sm:h-28 px-2 rounded-xl bg-black/25 border border-white/10 flex items-center justify-center gap-1">
+            <span class="text-[11px] text-white/30 font-bold">空</span>
+          </div>
+          <span class="text-[11px] text-white/60 font-bold mt-1">剛棄(不可撿)</span>
+        </div>
+      </div>
+
+      <!-- Last Action Log -->
+      <p id="sub-status-text" class="text-[11px] text-emerald-100/80 mt-2 text-center px-2 line-clamp-1">
+        點選下方手牌出牌，或手牌 ≤ 3 張時喊出攤牌
+      </p>
+    </main>
+
+    <!-- Human Player Area -->
+    <section class="bg-black/40 backdrop-blur-md border-t border-white/15 px-2.5 pt-2 pb-2.5 shrink-0">
+      <!-- Human Info Row -->
+      <div class="flex items-center justify-between mb-1.5 px-1">
+        <div class="flex items-center gap-2">
+          <span id="human-avatar" class="text-base">😎</span>
+          <span id="human-name" class="text-xs font-black text-white">你 (玩家)</span>
+          <span id="human-turn-badge" class="hidden px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black">你的回合</span>
+        </div>
+        <div class="flex items-center gap-2 text-xs font-bold">
+          <span class="text-emerald-200">手牌點數: <strong id="human-hand-pts" class="text-white">0</strong></span>
+          <span class="px-2 py-0.5 rounded-lg bg-white/10 text-amber-300 font-black">總分: <span id="human-total-score">0</span></span>
+        </div>
+      </div>
+
+      <!-- Human Hand Fan -->
+      <div id="human-hand-container" class="w-full h-28 sm:h-32 flex items-end justify-center pt-4 pb-1 px-2 overflow-visible">
+        <!-- Cards rendered dynamically -->
+      </div>
+
+      <!-- Action Buttons Bar (Large 48px+ Mobile Touch Targets) -->
+      <div id="action-bar" class="grid grid-cols-3 gap-2 mt-2">
+        <!-- Populated dynamically based on Move 1 / Move 2 -->
+      </div>
+    </section>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settings-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3">
+    <div class="bg-slate-900 border border-white/15 rounded-2xl w-full max-w-md max-h-[88dvh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="flex items-center justify-between px-4 py-3 border-b border-white/10 bg-slate-950/60">
+        <h2 class="text-base font-black text-amber-300">⚙️ 遊戲設定</h2>
+        <button onclick="closeSettings()" class="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold flex items-center justify-center">✕</button>
+      </div>
+
+      <div class="p-4 space-y-4 overflow-y-auto modal-scroll flex-1">
+        <!-- Player Count -->
+        <div>
+          <label class="block text-xs font-bold text-emerald-200 mb-1.5">玩家人數（預設 3 人）</label>
+          <div class="grid grid-cols-3 gap-2">
+            <button id="btn-players-2" onclick="setPlayerCount(2)" class="min-h-[44px] rounded-xl font-bold text-sm border transition-all">2 人</button>
+            <button id="btn-players-3" onclick="setPlayerCount(3)" class="min-h-[44px] rounded-xl font-bold text-sm border transition-all">3 人</button>
+            <button id="btn-players-4" onclick="setPlayerCount(4)" class="min-h-[44px] rounded-xl font-bold text-sm border transition-all">4 人</button>
+          </div>
+        </div>
+
+        <!-- Joker Count -->
+        <div>
+          <label class="block text-xs font-bold text-emerald-200 mb-1.5">鬼牌數量（同色百搭，預設 2 張）</label>
+          <div class="grid grid-cols-3 gap-2">
+            <button id="btn-jokers-0" onclick="setJokerCount(0)" class="min-h-[44px] rounded-xl font-bold text-sm border transition-all">0 張</button>
+            <button id="btn-jokers-1" onclick="setJokerCount(1)" class="min-h-[44px] rounded-xl font-bold text-sm border transition-all">1 張 (紅鬼)</button>
+            <button id="btn-jokers-2" onclick="setJokerCount(2)" class="min-h-[44px] rounded-xl font-bold text-sm border transition-all">2 張 (紅+黑)</button>
+          </div>
+        </div>
+
+        <!-- Rounds Slider -->
+        <div>
+          <div class="flex justify-between items-center mb-1">
+            <label class="text-xs font-bold text-emerald-200">總回合數（預設 30 回合）</label>
+            <span id="settings-rounds-label" class="text-sm font-black text-amber-300">30 回合</span>
+          </div>
+          <input id="settings-rounds-slider" type="range" min="1" max="50" value="30" oninput="updateRoundsLabel(this.value)" class="w-full h-2 bg-white/20 rounded-lg accent-amber-400 cursor-pointer" />
+          <div class="flex justify-between text-[10px] text-white/50 mt-1">
+            <span>1 回合</span><span>15</span><span>30</span><span>50 回合</span>
+          </div>
+        </div>
+
+        <!-- Reveal Picked Discard Card Toggle -->
+        <div class="flex items-center justify-between bg-white/5 p-3 rounded-xl border border-white/10">
+          <div class="pr-2">
+            <div class="text-xs font-bold text-emerald-200">棄牌區撿牌明牌展示</div>
+            <div class="text-[11px] text-white/60">開啟時，從棄牌區撿起的牌將公開展示直至打出</div>
+          </div>
+          <button id="btn-toggle-reveal" onclick="toggleRevealSetting()" class="w-14 h-8 rounded-full bg-amber-400 p-1 transition-colors shrink-0 relative">
+            <span id="dot-toggle-reveal" class="block w-6 h-6 rounded-full bg-slate-950 shadow transform translate-x-6 transition-transform"></span>
+          </button>
+        </div>
+
+        <!-- Handicap Starting Scores -->
+        <div class="bg-white/5 p-3 rounded-xl border border-white/10">
+          <div class="flex items-center justify-between mb-2">
+            <div>
+              <div class="text-xs font-bold text-emerald-200">讓分設定（開局起始分數）</div>
+              <div class="text-[10px] text-white/60">可為一位或多位玩家設定不同起始分（分數越低越有利）</div>
             </div>
-            <span class="text-[10px] font-bold text-white/50 mt-1 text-center">本回合剛棄(不可撿)</span>
+            <button onclick="resetHandicaps()" class="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold text-white">全部歸零</button>
+          </div>
+          <div id="handicap-list" class="space-y-2">
+            <!-- Populated dynamically -->
           </div>
         </div>
       </div>
+
+      <div class="p-3 border-t border-white/10 bg-slate-950/60">
+        <button onclick="applySettingsAndRestart()" class="w-full min-h-[48px] rounded-xl bg-amber-400 hover:bg-amber-300 active:scale-[0.98] text-slate-950 font-black text-sm shadow-lg">
+          套用設定並開始新對局
+        </button>
+      </div>
     </div>
+  </div>
 
-    <!-- Turn Status Banner -->
-<!-- ... existing code ... -->
-let gameState = {
-  round: 1,
-  players: [],
-  deck: [],
-  discardHistory: [],
-  // Cards currently available to be picked in Move 2 (initial face-up card on Turn 1, or previous player's Move 1 discards)
-  pickableCards: [],
-  // -1 = initial face-up card from draw pile (Turn 1 only), >= 0 = player index who discarded pickableCards
-  pickableOwnerId: -1,
-  // Cards discarded by the current player during Move 1 (held separately until Move 2 finishes, then promoted to pickableCards)
-  pendingPickableCards: [],
-  isFirstTurnOfRound: true,
-  currentPlayerIndex: 0,
-  movePhase: 1, // 1 = Discard/Showdown, 2 = Draw/Pick
-  selectedCardIds: new Set(),
-  isAnimating: false,
-  roundActive: false
-};
+  <!-- Rules Modal -->
+  <div id="rules-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3">
+    <div class="bg-slate-900 border border-white/15 rounded-2xl w-full max-w-md max-h-[88dvh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="flex items-center justify-between px-4 py-3 border-b border-white/10 bg-slate-950/60">
+        <h2 class="text-base font-black text-amber-300">📖 遊戲規則說明</h2>
+        <button onclick="closeRules()" class="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold flex items-center justify-center">✕</button>
+      </div>
+      <div class="p-4 space-y-3 overflow-y-auto modal-scroll text-xs text-white/90 leading-relaxed">
+        <div class="bg-white/5 p-3 rounded-xl">
+          <h3 class="font-black text-amber-300 mb-1">1. 牌組與發牌</h3>
+          <p>使用 52 張撲克牌加上 0～2 張鬼牌。每位玩家發 5 張手牌，其餘形成牌庫，並翻開 1 張牌置於棄牌區作為首回合可撿牌，隨機決定先手玩家。</p>
+        </div>
+        <div class="bg-white/5 p-3 rounded-xl">
+          <h3 class="font-black text-emerald-300 mb-1">2. 每回合兩動流程</h3>
+          <p class="font-bold text-amber-200 mt-1">【第一動：三選一】</p>
+          <ul class="list-disc pl-4 space-y-1 mb-2">
+            <li><strong>出同點數牌</strong>：打出任意張數相同點數的牌。紅鬼牌可替換紅心/方塊，黑鬼牌可替換黑桃/梅花；<strong>僅限當次打出的組合內</strong>，鬼牌不可與已打出的牌花色重複（例如已出黑桃 10 與梅花 10，則不可再搭黑鬼牌）。</li>
+            <li><strong>出同花順</strong>：打出至少 3 張同花色且點數連續的牌（支援 <strong>A-2-3</strong> 與 <strong>Q-K-A</strong>，但<strong>不可 K-A-2 循環相連</strong>），鬼牌可替換同色缺牌。</li>
+            <li><strong>喊出攤牌</strong>：當手牌 <strong>≤ 3 張</strong> 時，可選擇直接攤牌結束本局！</li>
+          </ul>
+          <p class="font-bold text-sky-300">【第二動：二選一（未攤牌時執行）】</p>
+          <ul class="list-disc pl-4 space-y-1">
+            <li><strong>牌庫抽牌</strong>：從牌庫抽取 1 張牌。</li>
+            <li><strong>棄牌區撿牌</strong>：拿取 1 張牌，<strong>僅限首回合翻開的起始牌，或上一位玩家剛剛打出的棄牌</strong>（不可撿取自己第一動剛打出的牌）。若設定開啟「撿牌明牌展示」，撿起的牌將公開展示直至打出。</li>
+          </ul>
+        </div>
+        <div class="bg-white/5 p-3 rounded-xl">
+          <h3 class="font-black text-rose-300 mb-1">3. 攤牌點數與名次計分</h3>
+          <p class="mb-1"><strong>點數計算</strong>：A = 1 分，2～10 = 牌面點數，J / Q / K = 10 分，鬼牌 = 20 分。</p>
+          <p class="mb-1"><strong>名次判定</strong>：依手牌總點數由小到大排名；若點數相同則<strong>並列較大的名次</strong>（例如點數為 10, 10, 12，則兩位 10 分並列第 2 名，12 分為第 3 名）。</p>
+          <ul class="list-disc pl-4 space-y-1">
+            <li><strong>喊攤牌者第 1 名</strong>：加 <strong>0 分</strong>。</li>
+            <li><strong>喊攤牌者非第 1 名（且非墊底）</strong>：加 <code>max(自身點數 × 3, 10 + 最後一名點數)</code>。</li>
+            <li><strong>喊攤牌者墊底（最後一名）</strong>：加 <code>max(自身點數 × 6, 10 + 最後一名點數)</code>。</li>
+            <li><strong>其他玩家</strong>：加自身手牌點數；若為最後一名則加 <strong>自身點數 × 2</strong>。</li>
+          </ul>
+          <p class="mt-1.5 text-amber-200 font-bold">完成所有設定回合後，累積總分最低的玩家獲勝！</p>
+        </div>
+      </div>
+      <div class="p-3 border-t border-white/10 bg-slate-950/60">
+        <button onclick="closeRules()" class="w-full min-h-[44px] rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm">我知道了</button>
+      </div>
+    </div>
+  </div>
 
-// --- Web Audio API Sound Effects ---
-// ... existing code ... -->
-function startNewRound() {
-  gameState.deck = buildDeck();
-  gameState.discardHistory = [];
-  gameState.pickableCards = [];
-  gameState.pickableOwnerId = -1;
-  gameState.pendingPickableCards = [];
-  gameState.isFirstTurnOfRound = true;
-  gameState.selectedCardIds.clear();
-  gameState.movePhase = 1;
-  gameState.roundActive = true;
-  gameState.isAnimating = false;
+  <!-- Round Showdown Result Modal -->
+  <div id="showdown-modal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-3">
+    <div class="bg-slate-900 border border-amber-400/40 rounded-2xl w-full max-w-md max-h-[90dvh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="px-4 py-3 bg-gradient-to-r from-amber-500/25 to-emerald-500/20 border-b border-white/10 text-center">
+        <h2 id="showdown-title" class="text-base font-black text-amber-300">📣 攤牌結算！</h2>
+        <p id="showdown-subtitle" class="text-xs text-white/80 mt-0.5"></p>
+      </div>
+      <div id="showdown-results-list" class="p-3 space-y-2 overflow-y-auto modal-scroll flex-1">
+        <!-- Populated dynamically -->
+      </div>
+      <div class="p-3 border-t border-white/10 bg-slate-950/70">
+        <button id="btn-next-round" onclick="proceedAfterShowdown()" class="w-full min-h-[48px] rounded-xl bg-amber-400 hover:bg-amber-300 active:scale-[0.98] text-slate-950 font-black text-sm shadow-lg">
+          進入下一回合
+        </button>
+      </div>
+    </div>
+  </div>
 
-  // Deal 5 cards to each player
-  gameState.players.forEach(p => {
-    p.hand = [];
-    for (let i = 0; i < 5; i++) {
-      p.hand.push(gameState.deck.pop());
-    }
-    if (p.isHuman) sortHand(p.hand);
-  });
+  <!-- Final Match Over Modal -->
+  <div id="gameover-modal" class="hidden fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-3">
+    <div class="bg-slate-900 border border-amber-400/50 rounded-2xl w-full max-w-md max-h-[90dvh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="px-4 py-4 bg-gradient-to-b from-amber-500/30 to-transparent border-b border-white/10 text-center">
+        <div class="text-3xl mb-1">🏆</div>
+        <h2 class="text-lg font-black text-amber-300">最終勝負揭曉！</h2>
+        <p id="gameover-winner-text" class="text-xs text-emerald-200 font-bold mt-1"></p>
+      </div>
+      <div id="gameover-standings-list" class="p-4 space-y-2 overflow-y-auto modal-scroll flex-1">
+        <!-- Populated dynamically -->
+      </div>
+      <div class="p-3 border-t border-white/10 bg-slate-950/70">
+        <button onclick="applySettingsAndRestart()" class="w-full min-h-[48px] rounded-xl bg-amber-400 hover:bg-amber-300 active:scale-[0.98] text-slate-950 font-black text-sm shadow-lg">
+          再玩一局
+        </button>
+      </div>
+    </div>
+  </div>
 
-  // Flip 1 initial card from draw pile to pickable discard zone (first turn only)
-  const initialCard = gameState.deck.pop();
-  initialCard.revealed = false;
-  gameState.discardHistory.push(initialCard);
-  gameState.pickableCards = [initialCard];
-  gameState.pickableOwnerId = -1;
-
-  // Select random starting player
-  gameState.currentPlayerIndex = Math.floor(Math.random() * gameState.players.length);
-
-  renderAll();
-  const starter = gameState.players[gameState.currentPlayerIndex];
-  setTurnBanner(`第 ${gameState.round} 回合開始！隨機由 ${starter.name} 先攻（第一動）`, 'info');
-
-  if (!starter.isHuman) {
-    scheduleAITurn();
-  }
-}
-
-// --- Card & Combination Validation ---
-// ... existing code ... -->
-function executeDiscard(playerIndex, cardIds) {
-  const player = gameState.players[playerIndex];
-  const discarded = [];
-
-  // Remove discarded cards from player's hand and clear any revealed flag
-  player.hand = player.hand.filter(c => {
-    if (cardIds.includes(c.id)) {
-      c.revealed = false;
-      discarded.push(c);
+  <script>
+    // Global Error Guard
+    window.onerror = function(msg, src, line) {
+      const banner = document.getElementById('debug-error-banner');
+      if (banner) {
+        banner.textContent = `錯誤提示 (${line}): ${msg}`;
+        banner.classList.remove('hidden');
+      }
       return false;
-    }
-    return true;
-  });
+    };
 
-  // Store current player's newly discarded cards in pendingPickableCards.
-  // Keep gameState.pickableCards untouched so Move 2 ONLY lets this player pick
-  // from the initial card (Turn 1) or the previous player's discarded cards!
-  gameState.pendingPickableCards = discarded;
-  gameState.discardHistory.push(...discarded);
-  gameState.selectedCardIds.clear();
-  gameState.movePhase = 2;
-
-  playSfx('discard');
-  const desc = discarded.map(formatCardShort).join(' ');
-  const canPickOther = gameState.pickableCards.length > 0;
-  setTurnBanner(
-    `${player.name} 打出了 ${desc} → 請執行第二動（抽牌${canPickOther ? ' 或 撿取上家棄牌' : ''}）`,
-    'info'
-  );
-  renderAll();
-}
-
-function executeDrawFromDeck(playerIndex) {
-  const player = gameState.players[playerIndex];
-  if (gameState.deck.length === 0) {
-    // Reshuffle discard history except active pickableCards & pendingPickableCards
-    const protectedIds = new Set([
-      ...gameState.pickableCards.map(c => c.id),
-      ...gameState.pendingPickableCards.map(c => c.id)
-    ]);
-    const recyclable = gameState.discardHistory.filter(c => !protectedIds.has(c.id));
-    if (recyclable.length === 0) {
-      setTurnBanner('牌庫與可重洗棄牌皆已耗盡，本回合平局結束！', 'warn');
-      triggerShowdown(playerIndex, true);
-      return;
-    }
-    gameState.deck = shuffleArray(recyclable);
-    gameState.discardHistory = [
-      ...gameState.pickableCards,
-      ...gameState.pendingPickableCards
+    // Constants
+    const PLAYER_PRESETS = [
+      { id: 0, name: '你 (玩家)', avatar: '😎', isHuman: true },
+      { id: 1, name: '電腦阿明', avatar: '🦊', isHuman: false },
+      { id: 2, name: '電腦小美', avatar: '🐱', isHuman: false },
+      { id: 3, name: '電腦大華', avatar: '🐼', isHuman: false }
     ];
-  }
 
-  const drawn = gameState.deck.pop();
-  drawn.revealed = false;
-  player.hand.push(drawn);
-  if (player.isHuman) sortHand(player.hand);
+    const SUITS = ['spades', 'hearts', 'clubs', 'diamonds'];
+    const SUIT_SYMBOL = { spades: '♠', hearts: '♥', clubs: '♣', diamonds: '♦' };
+    const SUIT_COLOR = { spades: 'black', clubs: 'black', hearts: 'red', diamonds: 'red' };
+    const RANK_TEXT = {
+      1: 'A', 2: '2', 3: '3', 4: '4', 5: '5', 6: '6', 7: '7',
+      8: '8', 9: '9', 10: '10', 11: 'J', 12: 'Q', 13: 'K'
+    };
 
-  playSfx('draw');
-  setTurnBanner(`${player.name} 從牌庫抽了 1 張牌`, 'info');
-  endPlayerTurn();
-}
+    // User Settings
+    const settings = {
+      playerCount: 3,
+      jokerCount: 2,
+      maxRounds: 30,
+      revealPickedCard: true,
+      handicaps: [0, 0, 0, 0]
+    };
 
-function executePickDiscard(playerIndex, cardId) {
-  const player = gameState.players[playerIndex];
-  // Strictly search ONLY in gameState.pickableCards (never pendingPickableCards)
-  const idx = gameState.pickableCards.findIndex(c => c.id === cardId);
-  if (idx === -1) return;
+    // Match & Round State
+    const state = {
+      round: 1,
+      players: [],
+      drawPile: [],
+      discardPile: [],
+      // Cards available to pick in Move 2 (Turn 1 starter card OR previous player's Move 1 discards)
+      pickableCards: [],
+      pickableOwnerId: -1, // -1 = initial table card, >=0 = previous player id
+      // Cards discarded by current player in Move 1 (cannot be picked by current player)
+      pendingPickableCards: [],
+      currentPlayerIndex: 0,
+      turnPhase: 'MOVE1', // 'MOVE1' | 'MOVE2' | 'SHOWDOWN'
+      isFirstTurnOfRound: true,
+      selectedIds: new Set(),
+      aiTimer: null
+    };
 
-  const [pickedCard] = gameState.pickableCards.splice(idx, 1);
-  // Mark card as revealed if setting is enabled so it stays face-up until discarded
-  pickedCard.revealed = settings.revealPickedCard;
-  player.hand.push(pickedCard);
-  if (player.isHuman) sortHand(player.hand);
+    // --- Card & Deck Helpers ---
+    function createDeck(jokerCount) {
+      const deck = [];
+      let uid = 1;
+      for (const suit of SUITS) {
+        for (let rank = 1; rank <= 13; rank++) {
+          deck.push({
+            id: `c_${uid++}`,
+            isJoker: false,
+            suit,
+            rank,
+            color: SUIT_COLOR[suit],
+            revealed: false
+          });
+        }
+      }
+      if (jokerCount >= 1) {
+        deck.push({ id: `c_${uid++}`, isJoker: true, suit: 'joker_red', rank: 0, color: 'red', revealed: false });
+      }
+      if (jokerCount >= 2) {
+        deck.push({ id: `c_${uid++}`, isJoker: true, suit: 'joker_black', rank: 0, color: 'black', revealed: false });
+      }
+      return shuffleArray(deck);
+    }
 
-  playSfx('draw');
-  const revealNote = settings.revealPickedCard ? '（明牌展示）' : '';
-  const sourceNote = gameState.pickableOwnerId === -1
-    ? '起始翻開牌'
-    : `${gameState.players[gameState.pickableOwnerId].name} 的棄牌`;
-  setTurnBanner(`${player.name} 撿起了${sourceNote} ${formatCardShort(pickedCard)}${revealNote}`, 'info');
-  endPlayerTurn();
-}
+    function shuffleArray(arr) {
+      const copy = [...arr];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    }
 
-function endPlayerTurn() {
-  const finishedPlayerIndex = gameState.currentPlayerIndex;
+    function getCardPoints(card) {
+      if (card.isJoker) return 20;
+      if (card.rank === 1) return 1;
+      if (card.rank >= 11) return 10;
+      return card.rank;
+    }
 
-  // Promote the current player's Move 1 discards to become the pickable pool for the NEXT player.
-  // Any unpicked cards from the previous turn (including Turn 1's initial face-up card) are no longer pickable!
-  gameState.pickableCards = [...gameState.pendingPickableCards];
-  gameState.pickableOwnerId = finishedPlayerIndex;
-  gameState.pendingPickableCards = [];
-  gameState.isFirstTurnOfRound = false;
+    function getHandTotalPoints(hand) {
+      return hand.reduce((sum, c) => sum + getCardPoints(c), 0);
+    }
 
-  gameState.movePhase = 1;
-  gameState.selectedCardIds.clear();
-  gameState.currentPlayerIndex = (gameState.currentPlayerIndex + 1) % gameState.players.length;
-  renderAll();
+    function sortHand(hand) {
+      const suitOrder = { spades: 1, hearts: 2, clubs: 3, diamonds: 4, joker_red: 5, joker_black: 6 };
+      hand.sort((a, b) => {
+        if (a.isJoker !== b.isJoker) return a.isJoker ? 1 : -1;
+        if (a.rank !== b.rank) return a.rank - b.rank;
+        return (suitOrder[a.suit] || 9) - (suitOrder[b.suit] || 9);
+      });
+    }
 
-  const nextPlayer = gameState.players[gameState.currentPlayerIndex];
-  if (nextPlayer.isHuman) {
-    setTurnBanner(`輪到你了！第一動：選擇牌型出牌${nextPlayer.hand.length <= 3 ? ' 或 喊出攤牌' : ''}`, 'action');
-  } else {
-    setTurnBanner(`輪到 ${nextPlayer.name} 思考中...`, 'info');
-    scheduleAITurn();
-  }
-}
+    function formatCardLabel(card) {
+      if (card.isJoker) return card.color === 'red' ? '紅鬼牌' : '黑鬼牌';
+      return `${SUIT_SYMBOL[card.suit]}${RANK_TEXT[card.rank]}`;
+    }
 
-// --- Showdown & Exact Scoring Logic ---
-// ... existing code ... -->
-function handlePickDiscardClick() {
-  const humanIdx = 0;
-  if (gameState.currentPlayerIndex !== humanIdx || gameState.movePhase !== 2) return;
-  if (gameState.pickableCards.length === 0) {
-    showToast('目前沒有可撿取的別家棄牌或起始牌！', 'warn');
-    return;
-  }
-  if (gameState.pickableCards.length === 1) {
-    executePickDiscard(humanIdx, gameState.pickableCards[0].id);
-  } else {
-    openPickModal();
-  }
-}
+    // --- Move 1 Combination Validation ---
+    function validateSelection(cards) {
+      if (!cards || cards.length === 0) {
+        return { valid: false, reason: '請先點選要打出的手牌' };
+      }
 
-function handlePickableZoneTap() {
-  const humanIdx = 0;
-  if (gameState.currentPlayerIndex === humanIdx && gameState.movePhase === 2 && gameState.pickableCards.length > 0) {
-    handlePickDiscardClick();
-  }
-}
+      // Check Option 1: Same Rank Set (1 to 4 cards)
+      const setCheck = validateSameRankSet(cards);
+      if (setCheck.valid) return setCheck;
 
-function openPickModal() {
-  const modal = document.getElementById('pick-discard-modal');
-  const container = document.getElementById('pick-modal-cards');
-  container.innerHTML = gameState.pickableCards.map(card => {
-    return renderCardHTML(card, {
-      size: 'normal',
-      onClickAttr: `onclick="selectCardFromPickModal('${card.id}')"`
+      // Check Option 2: Same Suit Consecutive Straight Flush (>= 3 cards, no K-A-2 wrap)
+      const straightCheck = validateStraightFlush(cards);
+      if (straightCheck.valid) return straightCheck;
+
+      return {
+        valid: false,
+        reason: setCheck.specificReason || straightCheck.specificReason || '不符規則：須為同點數牌（同色鬼牌不可重複花色）或 ≥3 張同花順（不可 K-A-2）'
+      };
+    }
+
+    function validateSameRankSet(cards) {
+      if (cards.length > 4) {
+        return { valid: false, specificReason: '同點數牌最多只能打出 4 張（四種花色）' };
+      }
+      const regulars = cards.filter(c => !c.isJoker);
+      const jokers = cards.filter(c => c.isJoker);
+
+      // All jokers alone
+      if (regulars.length === 0) {
+        return { valid: true, type: 'SET', label: `百搭鬼牌組 (${cards.length}張)` };
+      }
+
+      const targetRank = regulars[0].rank;
+      if (!regulars.every(c => c.rank === targetRank)) {
+        return { valid: false };
+      }
+
+      // Within THIS played combination only, check duplicate suits and joker color availability
+      const usedSuits = new Set();
+      for (const c of regulars) {
+        if (usedSuits.has(c.suit)) {
+          return { valid: false, specificReason: '同一組牌內不可有重複花色' };
+        }
+        usedSuits.add(c.suit);
+      }
+
+      const freeRedSuits = ['hearts', 'diamonds'].filter(s => !usedSuits.has(s)).length;
+      const freeBlackSuits = ['spades', 'clubs'].filter(s => !usedSuits.has(s)).length;
+
+      let redJokers = 0;
+      let blackJokers = 0;
+      for (const j of jokers) {
+        if (j.color === 'red') redJokers++;
+        else blackJokers++;
+      }
+
+      if (redJokers > freeRedSuits || blackJokers > freeBlackSuits) {
+        return {
+          valid: false,
+          specificReason: '鬼牌須代表尚未打出的同色花色，不可與本組已出的花色重複！'
+        };
+      }
+
+      return {
+        valid: true,
+        type: 'SET',
+        label: `同點數 ${RANK_TEXT[targetRank]} (${cards.length}張)`
+      };
+    }
+
+    function validateStraightFlush(cards) {
+      if (cards.length < 3 || cards.length > 14) {
+        return { valid: false };
+      }
+      const regulars = cards.filter(c => !c.isJoker);
+      const jokers = cards.filter(c => c.isJoker);
+
+      if (regulars.length === 0) {
+        return { valid: false };
+      }
+
+      const targetSuit = regulars[0].suit;
+      const targetColor = regulars[0].color;
+
+      // All regular cards must have the exact same suit
+      if (!regulars.every(c => c.suit === targetSuit)) {
+        return { valid: false };
+      }
+
+      // All jokers must match the suit's color
+      if (!jokers.every(j => j.color === targetColor)) {
+        return {
+          valid: false,
+          specificReason: `同花順的鬼牌必須與花色同色（${targetColor === 'red' ? '紅色' : '黑色'}）`
+        };
+      }
+
+      // Check non-wrapping windows from 1..14 (1=A low, 14=A high; K-A-2 is NOT allowed)
+      const len = cards.length;
+      for (let start = 1; start <= 15 - len; start++) {
+        const windowSet = new Set();
+        for (let offset = 0; offset < len; offset++) {
+          windowSet.add(start + offset);
+        }
+
+        let possible = true;
+        const matchedPositions = new Set();
+
+        for (const c of regulars) {
+          const candidates = c.rank === 1 ? [1, 14] : [c.rank];
+          const hit = candidates.find(pos => windowSet.has(pos) && !matchedPositions.has(pos));
+          if (hit === undefined) {
+            possible = false;
+            break;
+          }
+          matchedPositions.add(hit);
+        }
+
+        if (possible && matchedPositions.size + jokers.length === len) {
+          const endRank = start + len - 1;
+          const startStr = start === 1 ? 'A' : RANK_TEXT[start];
+          const endStr = endRank === 14 ? 'A' : RANK_TEXT[endRank];
+          return {
+            valid: true,
+            type: 'STRAIGHT',
+            label: `${SUIT_SYMBOL[targetSuit]}同花順 ${startStr}~${endStr}`
+          };
+        }
+      }
+
+      return {
+        valid: false,
+        specificReason: '同花順須點數連續（支援 A-2-3 或 Q-K-A，不可 K-A-2 循環）'
+      };
+    }
+
+    // --- Settings & Modal Controls ---
+    function openSettings() {
+      syncSettingsUI();
+      document.getElementById('settings-modal').classList.remove('hidden');
+    }
+
+    function closeSettings() {
+      document.getElementById('settings-modal').classList.add('hidden');
+    }
+
+    function openRules() {
+      document.getElementById('rules-modal').classList.remove('hidden');
+    }
+
+    function closeRules() {
+      document.getElementById('rules-modal').classList.add('hidden');
+    }
+
+    function setPlayerCount(count) {
+      settings.playerCount = count;
+      syncSettingsUI();
+    }
+
+    function setJokerCount(count) {
+      settings.jokerCount = count;
+      syncSettingsUI();
+    }
+
+    function updateRoundsLabel(val) {
+      const parsed = parseInt(val, 10);
+      settings.maxRounds = isNaN(parsed) ? 30 : Math.max(1, Math.min(50, parsed));
+      const labelEl = document.getElementById('settings-rounds-label');
+      if (labelEl) labelEl.textContent = `${settings.maxRounds} 回合`;
+    }
+
+    function toggleRevealSetting() {
+      settings.revealPickedCard = !settings.revealPickedCard;
+      syncSettingsUI();
+    }
+
+    function adjHandicap(idx, delta) {
+      const cur = settings.handicaps[idx] || 0;
+      settings.handicaps[idx] = Math.max(0, Math.min(999, cur + delta));
+      renderHandicapList();
+    }
+
+    function setHandicap(idx, val) {
+      const parsed = parseInt(val, 10);
+      settings.handicaps[idx] = isNaN(parsed) ? 0 : Math.max(0, Math.min(999, parsed));
+      renderHandicapList();
+    }
+
+    function resetHandicaps() {
+      settings.handicaps = [0, 0, 0, 0];
+      renderHandicapList();
+    }
+
+    function syncSettingsUI() {
+      [2, 3, 4].forEach(n => {
+        const btn = document.getElementById(`btn-players-${n}`);
+        if (!btn) return;
+        btn.className = n === settings.playerCount
+          ? 'min-h-[44px] rounded-xl font-black text-sm border border-amber-400 bg-amber-400 text-slate-950 shadow'
+          : 'min-h-[44px] rounded-xl font-bold text-sm border border-white/15 bg-white/5 text-white hover:bg-white/10';
+      });
+
+      [0, 1, 2].forEach(n => {
+        const btn = document.getElementById(`btn-jokers-${n}`);
+        if (!btn) return;
+        btn.className = n === settings.jokerCount
+          ? 'min-h-[44px] rounded-xl font-black text-sm border border-amber-400 bg-amber-400 text-slate-950 shadow'
+          : 'min-h-[44px] rounded-xl font-bold text-sm border border-white/15 bg-white/5 text-white hover:bg-white/10';
+      });
+
+      const slider = document.getElementById('settings-rounds-slider');
+      if (slider) slider.value = settings.maxRounds;
+      updateRoundsLabel(settings.maxRounds);
+
+      const revBtn = document.getElementById('btn-toggle-reveal');
+      const revDot = document.getElementById('dot-toggle-reveal');
+      if (revBtn && revDot) {
+        if (settings.revealPickedCard) {
+          revBtn.className = 'w-14 h-8 rounded-full bg-amber-400 p-1 transition-colors shrink-0 relative';
+          revDot.className = 'block w-6 h-6 rounded-full bg-slate-950 shadow transform translate-x-6 transition-transform';
+        } else {
+          revBtn.className = 'w-14 h-8 rounded-full bg-white/20 p-1 transition-colors shrink-0 relative';
+          revDot.className = 'block w-6 h-6 rounded-full bg-white shadow transform translate-x-0 transition-transform';
+        }
+      }
+
+      renderHandicapList();
+    }
+
+    function renderHandicapList() {
+      const list = document.getElementById('handicap-list');
+      if (!list) return;
+      list.innerHTML = '';
+      for (let i = 0; i < settings.playerCount; i++) {
+        const preset = PLAYER_PRESETS[i];
+        const val = settings.handicaps[i] || 0;
+        const row = document.createElement('div');
+        row.className = 'flex items-center justify-between bg-slate-950/60 border border-white/10 rounded-xl px-3 py-2';
+        row.innerHTML = `
+          <div class="flex items-center gap-2">
+            <span class="text-base">${preset.avatar}</span>
+            <span class="text-xs font-bold text-white">${preset.name}</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button onclick="adjHandicap(${i}, -5)" class="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-white font-black text-sm">-5</button>
+            <input type="number" min="0" max="999" value="${val}" onchange="setHandicap(${i}, this.value)" class="w-14 h-8 text-center bg-black/50 border border-white/15 rounded-lg text-xs font-black text-amber-300" />
+            <button onclick="adjHandicap(${i}, 5)" class="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-white font-black text-sm">+5</button>
+          </div>
+        `;
+        list.appendChild(row);
+      }
+    }
+
+    function applySettingsAndRestart() {
+      if (state.aiTimer) clearTimeout(state.aiTimer);
+      closeSettings();
+      document.getElementById('showdown-modal').classList.add('hidden');
+      document.getElementById('gameover-modal').classList.add('hidden');
+
+      state.round = 1;
+      state.players = [];
+      for (let i = 0; i < settings.playerCount; i++) {
+        const startPts = settings.handicaps[i] || 0;
+        state.players.push({
+          ...PLAYER_PRESETS[i],
+          score: startPts,
+          handicap: startPts,
+          hand: []
+        });
+      }
+      startNewRound();
+    }
+
+    // --- Round & Turn Engine ---
+    function startNewRound() {
+      if (state.aiTimer) clearTimeout(state.aiTimer);
+
+      const deck = createDeck(settings.jokerCount);
+      state.players.forEach(p => {
+        p.hand = [];
+      });
+
+      // Deal 5 cards to each player
+      for (let c = 0; c < 5; c++) {
+        for (let pIdx = 0; pIdx < state.players.length; pIdx++) {
+          const card = deck.pop();
+          if (card) state.players[pIdx].hand.push(card);
+        }
+      }
+      sortHand(state.players[0].hand);
+
+      // Flip 1 starter card from draw pile into pickableCards
+      const starterCard = deck.pop();
+      state.drawPile = deck;
+      state.discardPile = [];
+      state.pickableCards = starterCard ? [starterCard] : [];
+      state.pickableOwnerId = -1; // -1 indicates Turn 1 initial card
+      state.pendingPickableCards = [];
+      state.selectedIds.clear();
+      state.isFirstTurnOfRound = true;
+      state.turnPhase = 'MOVE1';
+
+      // Select random starting player
+      state.currentPlayerIndex = Math.floor(Math.random() * state.players.length);
+      const starterPlayer = state.players[state.currentPlayerIndex];
+
+      setBanner(`第 ${state.round} 回合開始！隨機由「${starterPlayer.name}」先攻`);
+      setSubStatus(`首張翻開牌為 ${starterCard ? formatCardLabel(starterCard) : '無'}（僅首回合可撿）`);
+
+      renderAll();
+
+      if (!starterPlayer.isHuman) {
+        scheduleAITurn();
+      }
+    }
+
+    function setBanner(text) {
+      const el = document.getElementById('turn-banner');
+      if (el) el.textContent = text;
+    }
+
+    function setSubStatus(text) {
+      const el = document.getElementById('sub-status-text');
+      if (el) el.textContent = text;
+    }
+
+    function toggleCardSelection(cardId) {
+      const human = state.players[0];
+      if (!human || state.currentPlayerIndex !== 0 || state.turnPhase !== 'MOVE1') {
+        return;
+      }
+      if (state.selectedIds.has(cardId)) {
+        state.selectedIds.delete(cardId);
+      } else {
+        state.selectedIds.add(cardId);
+      }
+      renderAll();
+    }
+
+    function handleHumanDiscard() {
+      if (state.currentPlayerIndex !== 0 || state.turnPhase !== 'MOVE1') return;
+      const human = state.players[0];
+      const chosen = human.hand.filter(c => state.selectedIds.has(c.id));
+      const check = validateSelection(chosen);
+
+      if (!check.valid) {
+        setSubStatus(`⚠️ ${check.reason}`);
+        return;
+      }
+
+      executeMove1Discard(0, chosen, check.label);
+    }
+
+    function executeMove1Discard(playerIndex, cardsToDiscard, comboLabel) {
+      const player = state.players[playerIndex];
+      const discardIdSet = new Set(cardsToDiscard.map(c => c.id));
+
+      // Remove from player hand & clear revealed flag once discarded
+      player.hand = player.hand.filter(c => !discardIdSet.has(c.id));
+      cardsToDiscard.forEach(c => { c.revealed = false; });
+
+      // Put into pendingPickableCards so current player CANNOT pick their own discarded cards in Move 2
+      state.pendingPickableCards = [...cardsToDiscard];
+      state.selectedIds.clear();
+      state.turnPhase = 'MOVE2';
+
+      setBanner(`${player.name} 打出【${comboLabel}】→ 請執行第二動`);
+      setSubStatus(
+        state.pickableCards.length > 0
+          ? `可從牌庫抽牌，或撿取${state.pickableOwnerId === -1 ? '首張翻開牌' : '上家剛棄置的牌'}`
+          : '棄牌區無可撿牌，請從牌庫抽牌'
+      );
+
+      renderAll();
+    }
+
+    function handleDrawPileTap() {
+      if (state.currentPlayerIndex !== 0 || state.turnPhase !== 'MOVE2') return;
+      executeMove2Draw(0);
+    }
+
+    function handlePickDiscardCard(cardId) {
+      if (state.currentPlayerIndex !== 0 || state.turnPhase !== 'MOVE2') return;
+      executeMove2Pick(0, cardId);
+    }
+
+    function executeMove2Draw(playerIndex) {
+      const player = state.players[playerIndex];
+
+      // Reshuffle old discardPile if drawPile is empty
+      if (state.drawPile.length === 0) {
+        if (state.discardPile.length > 0) {
+          state.drawPile = shuffleArray(state.discardPile);
+          state.discardPile = [];
+        } else {
+          // Edge case: no cards left anywhere, end turn gracefully
+          setSubStatus(`${player.name} 無牌可抽，結束回合`);
+          finishPlayerTurn();
+          return;
+        }
+      }
+
+      const drawnCard = state.drawPile.pop();
+      drawnCard.revealed = false;
+      player.hand.push(drawnCard);
+      if (player.isHuman) sortHand(player.hand);
+
+      setSubStatus(`${player.name} 從牌庫抽了 1 張牌`);
+      finishPlayerTurn();
+    }
+
+    function executeMove2Pick(playerIndex, cardId) {
+      const player = state.players[playerIndex];
+      const foundIdx = state.pickableCards.findIndex(c => c.id === cardId);
+      if (foundIdx === -1) return;
+
+      const [picked] = state.pickableCards.splice(foundIdx, 1);
+      picked.revealed = Boolean(settings.revealPickedCard);
+      player.hand.push(picked);
+      if (player.isHuman) sortHand(player.hand);
+
+      const revealTag = settings.revealPickedCard ? '（持續明牌展示）' : '';
+      setSubStatus(`${player.name} 撿走了 ${formatCardLabel(picked)}${revealTag}`);
+      finishPlayerTurn();
+    }
+
+    function finishPlayerTurn() {
+      // Any remaining unpicked cards from previous turn (including Turn 1 starter card) move to dead discardPile
+      if (state.pickableCards.length > 0) {
+        state.discardPile.push(...state.pickableCards);
+      }
+
+      // Current player's Move 1 discards now become the NEXT player's pickableCards!
+      state.pickableCards = [...state.pendingPickableCards];
+      state.pickableOwnerId = state.currentPlayerIndex;
+      state.pendingPickableCards = [];
+      state.isFirstTurnOfRound = false;
+
+      // Advance to next player
+      state.currentPlayerIndex = (state.currentPlayerIndex + 1) % state.players.length;
+      state.turnPhase = 'MOVE1';
+      state.selectedIds.clear();
+
+      const nextPlayer = state.players[state.currentPlayerIndex];
+      setBanner(`輪到「${nextPlayer.name}」行動（第一動：出牌或攤牌）`);
+      renderAll();
+
+      if (!nextPlayer.isHuman) {
+        scheduleAITurn();
+      }
+    }
+
+    // --- Showdown & Exact Scoring ---
+    function handleHumanShowdown() {
+      if (state.currentPlayerIndex !== 0 || state.turnPhase !== 'MOVE1') return;
+      const human = state.players[0];
+      if (human.hand.length > 3) {
+        setSubStatus('⚠️ 手牌必須 ≤ 3 張才能喊出攤牌！');
+        return;
+      }
+      triggerShowdown(0);
+    }
+
+    function triggerShowdown(callerIndex) {
+      if (state.aiTimer) clearTimeout(state.aiTimer);
+      state.turnPhase = 'SHOWDOWN';
+
+      const caller = state.players[callerIndex];
+      const results = state.players.map((p, idx) => ({
+        playerIndex: idx,
+        player: p,
+        handPoints: getHandTotalPoints(p.hand),
+        rank: 1,
+        addedPoints: 0,
+        note: ''
+      }));
+
+      // Sort ascending by handPoints
+      const sorted = [...results].sort((a, b) => a.handPoints - b.handPoints);
+
+      // Rank assignment: ties share the LARGER rank (e.g. 10, 10, 12 -> ranks 2, 2, 3)
+      for (let i = 0; i < sorted.length; i++) {
+        let largerRank = i + 1;
+        while (largerRank < sorted.length && sorted[largerRank].handPoints === sorted[i].handPoints) {
+          largerRank++;
+        }
+        sorted[i].rank = largerRank;
+      }
+
+      const maxRank = Math.max(...sorted.map(r => r.rank));
+      const lastPlacePts = Math.max(...sorted.map(r => r.handPoints));
+
+      for (const item of sorted) {
+        const isCaller = item.playerIndex === callerIndex;
+        const isFirst = item.rank === 1;
+        const isLast = item.rank === maxRank && maxRank > 1;
+        const pts = item.handPoints;
+
+        if (isCaller) {
+          if (isFirst) {
+            item.addedPoints = 0;
+            item.note = '攤牌成功第 1 名（+0分）';
+          } else if (isLast) {
+            item.addedPoints = Math.max(6 * pts, 10 + lastPlacePts);
+            item.note = `攤牌墊底懲罰 max(6×${pts}, 10+${lastPlacePts})`;
+          } else {
+            item.addedPoints = Math.max(3 * pts, 10 + lastPlacePts);
+            item.note = `攤牌未奪冠懲罰 max(3×${pts}, 10+${lastPlacePts})`;
+          }
+        } else {
+          if (isLast) {
+            item.addedPoints = 2 * pts;
+            item.note = `最後一名雙倍計分 (${pts}×2)`;
+          } else {
+            item.addedPoints = pts;
+            item.note = `手牌點數 (+${pts})`;
+          }
+        }
+
+        item.player.score += item.addedPoints;
+      }
+
+      renderAll();
+      showShowdownModal(caller, sorted);
+    }
+
+    function showShowdownModal(caller, sortedResults) {
+      document.getElementById('showdown-title').textContent = `📣 ${caller.name} 喊出攤牌！`;
+      document.getElementById('showdown-subtitle').textContent = `第 ${state.round} / ${settings.maxRounds} 回合結算`;
+
+      const listEl = document.getElementById('showdown-results-list');
+      listEl.innerHTML = sortedResults.map(item => {
+        const isCaller = item.player.id === caller.id;
+        const cardsMini = item.player.hand.length > 0
+          ? item.player.hand.map(c => `<span class="inline-block px-1.5 py-0.5 rounded bg-white text-slate-900 font-black text-[10px] mr-1 ${c.color === 'red' ? 'text-rose-600' : 'text-slate-900'}">${formatCardLabel(c)}</span>`).join('')
+          : '<span class="text-[11px] text-emerald-300 font-bold">手牌已清空 (0點)</span>';
+
+        return `
+          <div class="p-3 rounded-xl border ${isCaller ? 'border-amber-400 bg-amber-400/10' : 'border-white/10 bg-white/5'}">
+            <div class="flex items-center justify-between mb-1.5">
+              <div class="flex items-center gap-2">
+                <span class="px-2 py-0.5 rounded-md bg-slate-800 text-amber-300 font-black text-xs">第 ${item.rank} 名</span>
+                <span class="text-base">${item.player.avatar}</span>
+                <span class="font-black text-xs text-white">${item.player.name}</span>
+              </div>
+              <div class="text-right">
+                <span class="text-sm font-black ${item.addedPoints === 0 ? 'text-emerald-400' : 'text-rose-400'}">+${item.addedPoints} 分</span>
+                <span class="block text-[10px] text-white/60">累計: ${item.player.score} 分</span>
+              </div>
+            </div>
+            <div class="flex items-center justify-between flex-wrap gap-1">
+              <div>${cardsMini}</div>
+              <span class="text-[10px] text-amber-200/90 font-bold">手牌 ${item.handPoints} 點 · ${item.note}</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      const nextBtn = document.getElementById('btn-next-round');
+      nextBtn.textContent = state.round >= settings.maxRounds ? '查看最終勝負總榜 🏆' : `進入第 ${state.round + 1} 回合`;
+
+      document.getElementById('showdown-modal').classList.remove('hidden');
+    }
+
+    function proceedAfterShowdown() {
+      document.getElementById('showdown-modal').classList.add('hidden');
+      if (state.round >= settings.maxRounds) {
+        showGameOverModal();
+      } else {
+        state.round += 1;
+        startNewRound();
+      }
+    }
+
+    function showGameOverModal() {
+      const ranked = [...state.players].sort((a, b) => a.score - b.score);
+      const minScore = ranked[0].score;
+      const winners = ranked.filter(p => p.score === minScore);
+
+      document.getElementById('gameover-winner-text').textContent =
+        `總冠軍：${winners.map(w => w.name).join(' & ')}（最低總分 ${minScore} 分）`;
+
+      const listEl = document.getElementById('gameover-standings-list');
+      listEl.innerHTML = ranked.map((p, idx) => {
+        const isWin = p.score === minScore;
+        const medal = isWin ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : '🎖️';
+        return `
+          <div class="flex items-center justify-between p-3 rounded-xl border ${isWin ? 'border-amber-400 bg-amber-400/15' : 'border-white/10 bg-white/5'}">
+            <div class="flex items-center gap-2.5">
+              <span class="text-xl w-7 text-center">${medal}</span>
+              <span class="text-xl">${p.avatar}</span>
+              <div>
+                <div class="text-sm font-black text-white">${p.name}</div>
+                <div class="text-[11px] text-white/60">完成 ${settings.maxRounds} 回合${p.handicap > 0 ? `（含讓分 +${p.handicap}）` : ''}</div>
+              </div>
+            </div>
+            <div class="text-right">
+              <span class="text-lg font-black text-amber-300">${p.score}</span>
+              <span class="text-xs text-white/60"> 分</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      document.getElementById('gameover-modal').classList.remove('hidden');
+    }
+
+    // --- Smart AI Opponent Logic ---
+    function scheduleAITurn() {
+      if (state.aiTimer) clearTimeout(state.aiTimer);
+      state.aiTimer = setTimeout(() => {
+        runAITurn();
+      }, 750);
+    }
+
+    function runAITurn() {
+      const idx = state.currentPlayerIndex;
+      const ai = state.players[idx];
+      if (!ai || ai.isHuman || state.turnPhase === 'SHOWDOWN') return;
+
+      // Move 1 Decision
+      if (state.turnPhase === 'MOVE1') {
+        const pts = getHandTotalPoints(ai.hand);
+        // Call showdown if hand <= 3 cards and total points are low
+        if (ai.hand.length <= 3 && pts <= 7) {
+          triggerShowdown(idx);
+          return;
+        }
+
+        const bestCombo = findBestAICombo(ai.hand);
+        executeMove1Discard(idx, bestCombo.cards, bestCombo.label);
+
+        // Schedule Move 2
+        state.aiTimer = setTimeout(() => {
+          runAITurn();
+        }, 650);
+        return;
+      }
+
+      // Move 2 Decision (AI can ONLY pick from state.pickableCards, NEVER its own pendingPickableCards)
+      if (state.turnPhase === 'MOVE2') {
+        let pickedCard = null;
+        if (state.pickableCards.length > 0) {
+          // Pick a low-point card or one that pairs with AI's current hand
+          for (const candidate of state.pickableCards) {
+            const hasPair = !candidate.isJoker && ai.hand.some(h => !h.isJoker && h.rank === candidate.rank);
+            if (hasPair || getCardPoints(candidate) <= 3) {
+              pickedCard = candidate;
+              break;
+            }
+          }
+        }
+
+        if (pickedCard) {
+          executeMove2Pick(idx, pickedCard.id);
+        } else {
+          executeMove2Draw(idx);
+        }
+      }
+    }
+
+    function findBestAICombo(hand) {
+      let best = null;
+      let bestScore = -1;
+
+      // 1. Check all subsets of size 2..4 for valid sets or straight flushes
+      const n = hand.length;
+      const maxMask = 1 << Math.min(n, 10);
+      for (let mask = 1; mask < maxMask; mask++) {
+        const subset = [];
+        for (let i = 0; i < Math.min(n, 10); i++) {
+          if (mask & (1 << i)) subset.push(hand[i]);
+        }
+        if (subset.length < 2) continue;
+        const check = validateSelection(subset);
+        if (check.valid) {
+          const ptsSum = getHandTotalPoints(subset);
+          const score = subset.length * 25 + ptsSum;
+          if (score > bestScore) {
+            bestScore = score;
+            best = { cards: subset, label: check.label };
+          }
+        }
+      }
+
+      if (best) return best;
+
+      // 2. Fallback: discard highest-point single card (prefer non-joker)
+      const sorted = [...hand].sort((a, b) => {
+        if (a.isJoker !== b.isJoker) return a.isJoker ? 1 : -1;
+        return getCardPoints(b) - getCardPoints(a);
+      });
+      const single = [sorted[0]];
+      const checkSingle = validateSelection(single);
+      return { cards: single, label: checkSingle.label || formatCardLabel(sorted[0]) };
+    }
+
+    // --- UI Rendering ---
+    function renderCardHTML(card, opts = {}) {
+      const {
+        size = 'normal',
+        selected = false,
+        faceDown = false,
+        showRevealedBadge = false,
+        glow = false,
+        onClick = ''
+      } = opts;
+
+      const sizeClasses = size === 'mini'
+        ? 'w-7 h-10 text-[9px] rounded-md'
+        : size === 'table'
+          ? 'w-14 h-20 sm:w-16 sm:h-24 text-xs'
+          : 'w-16 h-24 sm:w-[72px] sm:h-[104px] text-xs';
+
+      if (faceDown) {
+        return `<div class="${sizeClasses} card-back shrink-0"></div>`;
+      }
+
+      const colorClass = card.color === 'red' ? 'text-rose-600' : 'text-slate-900';
+      const selectedClass = selected ? 'selected' : '';
+      const revealedClass = showRevealedBadge ? 'revealed-card' : '';
+      const glowClass = glow ? 'pickable-glow cursor-pointer active:scale-95' : (onClick ? 'cursor-pointer' : '');
+
+      if (card.isJoker) {
+        const jIcon = card.color === 'red' ? '🃏' : '🃟';
+        const jLabel = card.color === 'red' ? '紅鬼' : '黑鬼';
+        return `
+          <div ${onClick} class="playing-card ${sizeClasses} ${colorClass} ${selectedClass} ${revealedClass} ${glowClass} flex flex-col items-center justify-center p-1">
+            ${showRevealedBadge ? '<span class="absolute -top-2 left-1/2 -translate-x-1/2 px-1.5 py-0.2 rounded bg-amber-400 text-slate-950 font-black text-[9px] shadow">明牌</span>' : ''}
+            <span class="${size === 'mini' ? 'text-xs' : 'text-xl'} leading-none">${jIcon}</span>
+            <span class="font-black tracking-tighter mt-0.5">${jLabel}</span>
+          </div>
+        `;
+      }
+
+      const rankStr = RANK_TEXT[card.rank];
+      const suitStr = SUIT_SYMBOL[card.suit];
+
+      if (size === 'mini') {
+        return `
+          <div class="playing-card ${sizeClasses} ${colorClass} ${revealedClass} flex flex-col items-center justify-center font-black leading-none">
+            <span>${rankStr}</span>
+            <span>${suitStr}</span>
+          </div>
+        `;
+      }
+
+      return `
+        <div ${onClick} class="playing-card ${sizeClasses} ${colorClass} ${selectedClass} ${revealedClass} ${glowClass} flex flex-col justify-between p-1.5">
+          ${showRevealedBadge ? '<span class="absolute -top-2 left-1/2 -translate-x-1/2 px-1.5 py-0.2 rounded bg-amber-400 text-slate-950 font-black text-[9px] shadow whitespace-nowrap">👁明牌</span>' : ''}
+          <div class="flex flex-col items-center leading-none self-start font-black">
+            <span>${rankStr}</span>
+            <span class="text-[11px]">${suitStr}</span>
+          </div>
+          <div class="text-center text-lg sm:text-xl leading-none font-black opacity-90">${suitStr}</div>
+          <div class="flex flex-col items-center leading-none self-end rotate-180 font-black">
+            <span>${rankStr}</span>
+            <span class="text-[11px]">${suitStr}</span>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderAll() {
+      // 1. Header Round Info
+      document.getElementById('header-round-info').textContent = `第 ${state.round} / ${settings.maxRounds} 回合`;
+
+      // 2. Opponents Zone
+      const oppZone = document.getElementById('opponents-zone');
+      const opponents = state.players.slice(1);
+      oppZone.className = `grid ${opponents.length === 1 ? 'grid-cols-1 max-w-xs mx-auto w-full' : opponents.length === 2 ? 'grid-cols-2' : 'grid-cols-3'} gap-2 px-2.5 pt-2 shrink-0`;
+
+      oppZone.innerHTML = opponents.map(opp => {
+        const isTurn = state.currentPlayerIndex === opp.id;
+        const cardsHTML = opp.hand.map(c => {
+          const isPublic = settings.revealPickedCard && Boolean(c.revealed);
+          return renderCardHTML(c, {
+            size: 'mini',
+            faceDown: !isPublic,
+            showRevealedBadge: isPublic
+          });
+        }).join('');
+
+        return `
+          <div class="rounded-xl p-2 border transition-all ${isTurn ? 'bg-amber-400/20 border-amber-400 shadow-md' : 'bg-black/35 border-white/10'}">
+            <div class="flex items-center justify-between mb-1">
+              <div class="flex items-center gap-1 min-w-0">
+                <span class="text-sm">${opp.avatar}</span>
+                <span class="text-[11px] font-black text-white truncate">${opp.name.replace('電腦', '')}</span>
+              </div>
+              <span class="text-[10px] font-black px-1.5 py-0.5 rounded bg-white/10 text-amber-300 shrink-0">${opp.score}分</span>
+            </div>
+            <div class="flex items-center justify-between">
+              <div class="flex items-center -space-x-2 overflow-hidden py-0.5">${cardsHTML || '<span class="text-[10px] text-white/40">0張</span>'}</div>
+              <span class="text-[10px] font-bold text-emerald-200 shrink-0 ml-1">${opp.hand.length}張</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      // 3. Draw Pile & Discard Zones
+      document.getElementById('draw-count-badge').textContent = state.drawPile.length;
+      const isHumanMove2 = state.currentPlayerIndex === 0 && state.turnPhase === 'MOVE2';
+      const drawBox = document.getElementById('draw-pile-box');
+      if (isHumanMove2) {
+        drawBox.classList.add('pickable-glow');
+      } else {
+        drawBox.classList.remove('pickable-glow');
+      }
+
+      // Pickable Discard Zone (Previous player's discard OR Turn 1 initial starter card)
+      const pickableZone = document.getElementById('pickable-zone');
+      const pickableLabel = document.getElementById('pickable-zone-label');
+      pickableLabel.textContent = state.pickableOwnerId === -1 ? '首張翻開(可撿)' : '上家棄牌(可撿)';
+
+      if (state.pickableCards.length > 0) {
+        pickableZone.innerHTML = state.pickableCards.map(c => renderCardHTML(c, {
+          size: 'table',
+          glow: isHumanMove2,
+          onClick: isHumanMove2 ? `onclick="handlePickDiscardCard('${c.id}')"` : ''
+        })).join('');
+      } else {
+        pickableZone.innerHTML = `<span class="text-[11px] text-white/40 font-bold">無可撿牌</span>`;
+      }
+
+      // Pending Discard Zone (Current player's Move 1 discard - NOT pickable in Move 2)
+      const pendingZone = document.getElementById('pending-zone');
+      if (state.pendingPickableCards.length > 0) {
+        pendingZone.innerHTML = state.pendingPickableCards.map(c => renderCardHTML(c, {
+          size: 'table'
+        })).join('');
+      } else {
+        pendingZone.innerHTML = `<span class="text-[11px] text-white/30 font-bold">空</span>`;
+      }
+
+      // 4. Human Player Info & Auto-Fitting Hand Fan
+      const human = state.players[0];
+      if (!human) return;
+
+      document.getElementById('human-avatar').textContent = human.avatar;
+      document.getElementById('human-name').textContent = human.name;
+      document.getElementById('human-hand-pts').textContent = getHandTotalPoints(human.hand);
+      document.getElementById('human-total-score').textContent = human.score;
+
+      const humanTurnBadge = document.getElementById('human-turn-badge');
+      if (state.currentPlayerIndex === 0) {
+        humanTurnBadge.classList.remove('hidden');
+      } else {
+        humanTurnBadge.classList.add('hidden');
+      }
+
+      const handContainer = document.getElementById('human-hand-container');
+      const cardCount = human.hand.length;
+      const containerWidth = Math.min(window.innerWidth - 24, 480);
+      const cardWidth = window.innerWidth < 640 ? 64 : 72;
+      let marginLeft = 6;
+      if (cardCount > 1) {
+        const needed = cardCount * cardWidth;
+        if (needed > containerWidth) {
+          marginLeft = Math.max(-42, Math.floor((containerWidth - needed) / (cardCount - 1)));
+        }
+      }
+
+      handContainer.innerHTML = human.hand.map((card, idx) => {
+        const isSel = state.selectedIds.has(card.id);
+        const isRev = settings.revealPickedCard && Boolean(card.revealed);
+        const styleAttr = idx === 0 ? '' : `style="margin-left: ${marginLeft}px"`;
+        return `
+          <div ${styleAttr} class="transition-all">
+            ${renderCardHTML(card, {
+              size: 'normal',
+              selected: isSel,
+              showRevealedBadge: isRev,
+              onClick: `onclick="toggleCardSelection('${card.id}')"`
+            })}
+          </div>
+        `;
+      }).join('');
+
+      // 5. Action Bar (Large Mobile Touch Buttons)
+      renderActionBar(human);
+    }
+
+    function renderActionBar(human) {
+      const bar = document.getElementById('action-bar');
+      const isHumanTurn = state.currentPlayerIndex === 0;
+
+      if (!isHumanTurn) {
+        bar.innerHTML = `
+          <div class="col-span-3 min-h-[48px] rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-xs font-bold text-white/60">
+            ⏳ 等待 ${state.players[state.currentPlayerIndex]?.name || '對手'} 思考中...
+          </div>
+        `;
+        return;
+      }
+
+      if (state.turnPhase === 'MOVE1') {
+        const chosen = human.hand.filter(c => state.selectedIds.has(c.id));
+        const check = validateSelection(chosen);
+        const canShowdown = human.hand.length <= 3;
+
+        bar.innerHTML = `
+          <button onclick="handleHumanDiscard()" ${!check.valid ? 'disabled' : ''} class="col-span-2 min-h-[48px] px-3 rounded-xl font-black text-sm shadow-lg transition-all active:scale-95 ${check.valid ? 'bg-amber-400 hover:bg-amber-300 text-slate-950' : 'bg-white/10 text-white/40 cursor-not-allowed'}">
+            ${check.valid ? `打出 ${check.label}` : '請選擇有效牌型'}
+          </button>
+          <button onclick="handleHumanShowdown()" ${!canShowdown ? 'disabled' : ''} class="col-span-1 min-h-[48px] px-2 rounded-xl font-black text-sm shadow-lg transition-all active:scale-95 ${canShowdown ? 'bg-rose-500 hover:bg-rose-400 text-white animate-pulse' : 'bg-white/10 text-white/35 cursor-not-allowed'}">
+            ${canShowdown ? '🔥 攤牌！' : `攤牌(≤3張)`}
+          </button>
+        `;
+        return;
+      }
+
+      if (state.turnPhase === 'MOVE2') {
+        const hasPickable = state.pickableCards.length > 0;
+        const firstPickable = state.pickableCards[0];
+
+        bar.innerHTML = `
+          <button onclick="handleDrawPileTap()" class="${hasPickable ? 'col-span-1' : 'col-span-3'} min-h-[48px] px-3 rounded-xl bg-sky-400 hover:bg-sky-300 active:scale-95 text-slate-950 font-black text-sm shadow-lg">
+            🂠 牌庫抽牌
+          </button>
+          ${hasPickable ? `
+            <button onclick="handlePickDiscardCard('${firstPickable.id}')" class="col-span-2 min-h-[48px] px-3 rounded-xl bg-amber-400 hover:bg-amber-300 active:scale-95 text-slate-950 font-black text-sm shadow-lg">
+              ✋ 撿牌 (${state.pickableCards.length === 1 ? formatCardLabel(firstPickable) : '點選桌面牌'})
+            </button>
+          ` : ''}
+        `;
+      }
+    }
+
+    // Boot Game on Load
+    window.addEventListener('resize', () => {
+      if (state.players.length > 0) renderAll();
     });
-  }).join('');
-  modal.classList.remove('hidden');
-}
 
-function closePickModal() {
-  document.getElementById('pick-discard-modal').classList.add('hidden');
-}
-
-function selectCardFromPickModal(cardId) {
-  closePickModal();
-  executePickDiscard(0, cardId);
-}
-
-// --- AI Opponent Intelligence ---
-// ... existing code ... -->
-function aiPerformMove2(aiIndex) {
-  const ai = gameState.players[aiIndex];
-  const baseEval = evaluateHandKeepScore(ai.hand);
-
-  let bestPickCard = null;
-  let bestPickGain = 0;
-
-  // AI strictly evaluates ONLY gameState.pickableCards (initial card on Turn 1, or previous player's discards)
-  for (const cand of gameState.pickableCards) {
-    const newEval = evaluateHandKeepScore([...ai.hand, cand]);
-    const gain = baseEval - newEval; // Positive means hand improves
-    if (gain > bestPickGain) {
-      bestPickGain = gain;
-      bestPickCard = cand;
-    }
-  }
-
-  // Pick from other player's discard / initial card if it noticeably improves hand or reduces points
-  if (bestPickCard && (bestPickGain >= 3 || getCardPoints(bestPickCard) <= 2)) {
-    executePickDiscard(aiIndex, bestPickCard.id);
-  } else {
-    executeDrawFromDeck(aiIndex);
-  }
-}
-// ... existing code ... -->
-  // Render Pickable Discard Zone (Initial Turn 1 Card OR Previous Player's Discards)
-  const pickableDisplay = document.getElementById('pickable-cards-display');
-  const pickableLabel = document.getElementById('pickable-zone-label');
-  const isHumanMove2 = isHumanTurn && gameState.movePhase === 2;
-
-  if (gameState.pickableCards.length === 0) {
-    pickableDisplay.innerHTML = `<span class="text-[11px] text-white/30 font-bold">空</span>`;
-    pickableDisplay.className = 'min-w-[66px] sm:min-w-[78px] h-[88px] sm:h-[104px] rounded-xl border-2 border-dashed border-white/20 bg-black/25 flex items-center justify-center p-1 transition-all';
-    pickableLabel.textContent = '無可撿棄牌';
-    pickableLabel.className = 'text-[10px] font-bold text-white/40 mt-1 text-center max-w-[110px] truncate';
-  } else {
-    const overlapClass = gameState.pickableCards.length > 1 ? '-ml-5 first:ml-0' : '';
-    pickableDisplay.innerHTML = `<div class="flex items-center justify-center">${gameState.pickableCards.map(c =>
-      `<div class="${overlapClass}">${renderCardHTML(c, { size: 'small' })}</div>`
-    ).join('')}</div>`;
-
-    if (isHumanMove2) {
-      pickableDisplay.className = 'min-w-[66px] sm:min-w-[78px] h-[88px] sm:h-[104px] rounded-xl border-2 border-amber-400 bg-amber-500/15 flex items-center justify-center p-1 pulse-glow transition-all';
-      pickableLabel.textContent = gameState.pickableOwnerId === -1 ? '👆 點擊撿起始牌' : '👆 點擊撿上家棄牌';
-      pickableLabel.className = 'text-[10px] font-black text-amber-300 mt-1 text-center max-w-[115px] truncate';
-    } else {
-      pickableDisplay.className = 'min-w-[66px] sm:min-w-[78px] h-[88px] sm:h-[104px] rounded-xl border border-white/25 bg-black/25 flex items-center justify-center p-1 transition-all';
-      pickableLabel.textContent = gameState.pickableOwnerId === -1
-        ? '起始翻開牌'
-        : `${gameState.players[gameState.pickableOwnerId].name}棄牌`;
-      pickableLabel.className = 'text-[10px] font-bold text-emerald-200/80 mt-1 text-center max-w-[115px] truncate';
-    }
-  }
-
-  // Render Current Player's Move 1 Pending Discards (shown separately, NOT pickable during their own Move 2)
-  const pendingWrapper = document.getElementById('pending-discard-wrapper');
-  const pendingDisplay = document.getElementById('pending-discard-display');
-  if (gameState.pendingPickableCards.length > 0) {
-    pendingWrapper.classList.remove('hidden');
-    pendingWrapper.classList.add('flex');
-    const overlapClass = gameState.pendingPickableCards.length > 1 ? '-ml-5 first:ml-0' : '';
-    pendingDisplay.innerHTML = `<div class="flex items-center justify-center">${gameState.pendingPickableCards.map(c =>
-      `<div class="${overlapClass}">${renderCardHTML(c, { size: 'small' })}</div>`
-    ).join('')}</div>`;
-  } else {
-    pendingWrapper.classList.add('hidden');
-    pendingWrapper.classList.remove('flex');
-  }
-
-  // Render Human Player Hand
-// ... existing code ... -->
-  } else {
-    // Move 2: Draw from Deck OR Pick from Previous Player's Discard / Initial Card
-    move1Controls.classList.add('hidden');
-    move2Controls.classList.remove('hidden');
-    move2Controls.classList.add('grid');
-
-    const btnPick = document.getElementById('btn-pick-discard');
-    const pickSubtext = document.getElementById('pick-discard-subtext');
-    if (gameState.pickableCards.length === 0) {
-      btnPick.disabled = true;
-      pickSubtext.textContent = '無可撿別家棄牌';
-    } else {
-      btnPick.disabled = false;
-      const sourceText = gameState.pickableOwnerId === -1 ? '起始翻開牌' : '上家棄牌';
-      pickSubtext.textContent = gameState.pickableCards.length === 1
-        ? `${sourceText}: ${formatCardShort(gameState.pickableCards[0])}`
-        : `從 ${gameState.pickableCards.length} 張${sourceText}選 1 張`;
-    }
-  }
-}
-
-function showToast(msg, type = 'warn') {
-// ... existing code ... -->
+    window.onload = function() {
+      syncSettingsUI();
+      applySettingsAndRestart();
+    };
+  </script>
+</body>
+</html>
