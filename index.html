@@ -285,9 +285,14 @@
             <circle cx="12" cy="12" r="9"/>
             <polyline points="12 7 12 12 15 14"/>
           </svg>
-          <h2 id="history-modal-title" class="text-base font-black text-sky-300">第 1 回合紀錄</h2>
+          <h2 id="history-modal-title" class="text-base font-black text-sky-300">對局紀錄</h2>
         </div>
         <button onclick="closeHistory()" class="w-10 h-10 rounded-xl bg-white/10 hover:bg-white/20 text-white text-base font-black flex items-center justify-center">✕</button>
+      </div>
+      <!-- Tabs: Current Round Actions vs Round Score Changes -->
+      <div class="grid grid-cols-2 gap-1.5 p-2 bg-slate-950/50 border-b border-white/10 shrink-0">
+        <button id="tab-hist-actions" onclick="switchHistoryTab('actions')" class="py-2 rounded-xl font-black text-sm bg-sky-500 text-slate-950 shadow">本局出牌紀錄</button>
+        <button id="tab-hist-scores" onclick="switchHistoryTab('scores')" class="py-2 rounded-xl font-black text-sm bg-white/10 text-white/75 hover:bg-white/20">每回合分數變動</button>
       </div>
       <div id="history-list" class="p-3 space-y-2 overflow-y-auto modal-scroll flex-1">
         <!-- Populated dynamically -->
@@ -544,6 +549,8 @@
       turnPhase: 'MOVE1', // 'MOVE1' | 'MOVE2' | 'SHOWDOWN'
       selectedIds: new Set(),
       historyLogs: [], // Array of { type: 'INIT'|'DISCARD'|'DRAW'|'PICK'|'SHOWDOWN', player, cards }
+      roundScoreHistory: [], // Array of { round, callerName, callerAvatar, callerSuccess, entries: [{ id, name, avatar, rank, added, total }] }
+      historyTab: 'actions',
       aiTimer: null,
       toastTimer: null
     };
@@ -753,54 +760,108 @@
       });
     }
 
-    function openHistory() {
+    function openHistory(tab = state.historyTab || 'actions') {
       playSound('tap');
-      document.getElementById('history-modal-title').textContent = `第 ${state.round} 回合紀錄`;
+      state.historyTab = tab;
+      renderHistoryModal();
+      document.getElementById('history-modal').classList.remove('hidden');
+    }
+
+    function switchHistoryTab(tab) {
+      playSound('tap');
+      state.historyTab = tab;
+      renderHistoryModal();
+    }
+
+    function renderHistoryModal() {
+      const btnActions = document.getElementById('tab-hist-actions');
+      const btnScores = document.getElementById('tab-hist-scores');
       const listEl = document.getElementById('history-list');
 
-      if (state.historyLogs.length === 0) {
-        listEl.innerHTML = `<div class="text-center text-white/40 text-base font-black py-8">暫無紀錄</div>`;
-      } else {
-        listEl.innerHTML = state.historyLogs.map(entry => {
-          if (entry.type === 'INIT') {
-            const cHtml = entry.cards.map(c => renderCardHTML(c, { size: 'mini' })).join('');
+      if (state.historyTab === 'actions') {
+        document.getElementById('history-modal-title').textContent = `第 ${state.round} 回合出牌紀錄`;
+        btnActions.className = 'py-2 rounded-xl font-black text-sm bg-sky-400 text-slate-950 shadow';
+        btnScores.className = 'py-2 rounded-xl font-black text-sm bg-white/10 text-white/75 hover:bg-white/20';
+
+        if (state.historyLogs.length === 0) {
+          listEl.innerHTML = `<div class="text-center text-white/40 text-base font-black py-8">暫無紀錄</div>`;
+        } else {
+          listEl.innerHTML = state.historyLogs.map(entry => {
+            if (entry.type === 'INIT') {
+              const cHtml = entry.cards.map(c => renderCardHTML(c, { size: 'mini' })).join('');
+              return `
+                <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-white/5 border border-white/10">
+                  <span class="px-2 py-0.5 rounded-md bg-amber-400/20 text-amber-300 text-xs font-black">翻開首牌</span>
+                  <div class="flex items-center gap-1">${cHtml}</div>
+                </div>
+              `;
+            }
+
+            const badgeMap = {
+              DISCARD: { text: '棄牌', cls: 'bg-rose-500/25 text-rose-300 border-rose-400/30' },
+              PICK: { text: '撿牌', cls: 'bg-amber-400/25 text-amber-300 border-amber-400/30' },
+              DRAW: { text: '抽牌', cls: 'bg-sky-400/25 text-sky-300 border-sky-400/30' },
+              SHOWDOWN: { text: '攤牌', cls: 'bg-emerald-400/25 text-emerald-300 border-emerald-400/30' }
+            };
+            const badge = badgeMap[entry.type] || badgeMap.DISCARD;
+
+            let cardsDisplay = '';
+            if (entry.type === 'DRAW') {
+              cardsDisplay = `<div class="w-8 h-11 card-back"></div>`;
+            } else {
+              cardsDisplay = entry.cards.map(c => renderCardHTML(c, { size: 'mini' })).join('');
+            }
+
             return `
               <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-white/5 border border-white/10">
-                <span class="px-2 py-0.5 rounded-md bg-amber-400/20 text-amber-300 text-xs font-black">翻開首牌</span>
-                <div class="flex items-center gap-1">${cHtml}</div>
+                <div class="flex items-center gap-2">
+                  <span class="text-xl">${entry.player.avatar}</span>
+                  <span class="text-sm font-black text-white">${entry.player.name}</span>
+                  <span class="px-2 py-0.5 rounded-md border text-xs font-black ${badge.cls}">${badge.text}</span>
+                </div>
+                <div class="flex items-center gap-1">${cardsDisplay}</div>
               </div>
             `;
-          }
+          }).join('');
+        }
+      } else {
+        document.getElementById('history-modal-title').textContent = `每回合分數變動 (${state.roundScoreHistory.length} 局)`;
+        btnScores.className = 'py-2 rounded-xl font-black text-sm bg-amber-400 text-slate-950 shadow';
+        btnActions.className = 'py-2 rounded-xl font-black text-sm bg-white/10 text-white/75 hover:bg-white/20';
 
-          const badgeMap = {
-            DISCARD: { text: '棄牌', cls: 'bg-rose-500/25 text-rose-300 border-rose-400/30' },
-            PICK: { text: '撿牌', cls: 'bg-amber-400/25 text-amber-300 border-amber-400/30' },
-            DRAW: { text: '抽牌', cls: 'bg-sky-400/25 text-sky-300 border-sky-400/30' },
-            SHOWDOWN: { text: '攤牌', cls: 'bg-emerald-400/25 text-emerald-300 border-emerald-400/30' }
-          };
-          const badge = badgeMap[entry.type] || badgeMap.DISCARD;
-
-          let cardsDisplay = '';
-          if (entry.type === 'DRAW') {
-            cardsDisplay = `<div class="w-8 h-11 card-back"></div>`;
-          } else {
-            cardsDisplay = entry.cards.map(c => renderCardHTML(c, { size: 'mini' })).join('');
-          }
-
-          return `
-            <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-white/5 border border-white/10">
-              <div class="flex items-center gap-2">
-                <span class="text-xl">${entry.player.avatar}</span>
-                <span class="text-sm font-black text-white">${entry.player.name}</span>
-                <span class="px-2 py-0.5 rounded-md border text-xs font-black ${badge.cls}">${badge.text}</span>
+        if (state.roundScoreHistory.length === 0) {
+          listEl.innerHTML = `<div class="text-center text-white/40 text-base font-black py-8">尚未有回合結算紀錄</div>`;
+        } else {
+          listEl.innerHTML = state.roundScoreHistory.map(rec => {
+            const rowsHtml = rec.entries.map(e => `
+              <div class="flex items-center justify-between py-1.5 px-2.5 rounded-lg bg-black/30">
+                <div class="flex items-center gap-1.5">
+                  <span class="text-xs font-black text-amber-300/90 w-6">#${e.rank}</span>
+                  <span class="text-base">${e.avatar}</span>
+                  <span class="text-sm font-black text-white">${e.name}</span>
+                  ${e.isCaller && !rec.callerSuccess ? '<span class="px-1.5 py-0.5 rounded bg-rose-500/30 text-rose-300 text-[10px] font-black">失敗</span>' : ''}
+                </div>
+                <div class="flex items-center gap-2.5">
+                  <span class="text-sm font-black ${e.added === 0 ? 'text-emerald-400' : 'text-rose-400'}">+${e.added}</span>
+                  <span class="text-xs font-black text-white/70">總 ${e.total}</span>
+                </div>
               </div>
-              <div class="flex items-center gap-1">${cardsDisplay}</div>
-            </div>
-          `;
-        }).join('');
-      }
+            `).join('');
 
-      document.getElementById('history-modal').classList.remove('hidden');
+            return `
+              <div class="p-3 rounded-xl bg-white/5 border border-white/10 space-y-2">
+                <div class="flex items-center justify-between">
+                  <span class="px-2 py-0.5 rounded-md bg-amber-400/20 text-amber-300 text-xs font-black">第 ${rec.round} 回合</span>
+                  <span class="text-xs font-black ${rec.callerSuccess ? 'text-emerald-300' : 'text-rose-300'}">
+                    ${rec.callerAvatar} ${rec.callerName} ${rec.callerSuccess ? '攤牌成功' : '攤牌失敗'}
+                  </span>
+                </div>
+                <div class="space-y-1">${rowsHtml}</div>
+              </div>
+            `;
+          }).join('');
+        }
+      }
     }
 
     function closeHistory() {
@@ -939,6 +1000,7 @@
 
       state.round = 1;
       state.nextRoundStarterIndex = null;
+      state.roundScoreHistory = [];
       state.players = [];
       for (let i = 0; i < settings.playerCount; i++) {
         const startPts = settings.handicaps[i] || 0;
@@ -1187,18 +1249,48 @@
       const chosenStarter = lastPlaceGroup[Math.floor(Math.random() * lastPlaceGroup.length)];
       state.nextRoundStarterIndex = chosenStarter.playerIndex;
 
+      // Sort settlement list in ascending order of points added this round (and total score as tie-breaker)
+      const settlementSorted = [...sorted].sort((a, b) => {
+        if (a.addedPoints !== b.addedPoints) return a.addedPoints - b.addedPoints;
+        if (a.rank !== b.rank) return a.rank - b.rank;
+        return a.player.score - b.player.score;
+      });
+
+      const callerItem = settlementSorted.find(r => r.playerIndex === callerIndex);
+      const callerSuccess = callerItem ? callerItem.rank === 1 : false;
+
+      // Record per-round score changes for the History Modal
+      state.roundScoreHistory.unshift({
+        round: state.round,
+        callerName: caller.name,
+        callerAvatar: caller.avatar,
+        callerSuccess,
+        entries: settlementSorted.map(item => ({
+          id: item.player.id,
+          name: item.player.name,
+          avatar: item.player.avatar,
+          rank: item.rank,
+          isCaller: item.playerIndex === callerIndex,
+          added: item.addedPoints,
+          total: item.player.score
+        }))
+      });
+
       renderAll();
-      showShowdownModal(caller, sorted, chosenStarter.player);
+      showShowdownModal(caller, settlementSorted, chosenStarter.player, callerSuccess);
     }
 
-    function showShowdownModal(caller, sortedResults, nextStarter) {
-      document.getElementById('showdown-title').textContent = `📣 ${caller.avatar} ${caller.name} 攤牌`;
+    function showShowdownModal(caller, sortedResults, nextStarter, callerSuccess) {
+      document.getElementById('showdown-title').innerHTML = callerSuccess
+        ? `📣 ${caller.avatar} ${caller.name} 攤牌成功`
+        : `📣 ${caller.avatar} ${caller.name} <span class="ml-1 px-2 py-0.5 rounded-lg bg-rose-500 text-white text-xs font-black">攤牌失敗</span>`;
       document.getElementById('showdown-round-tag').textContent = `${state.round}/${settings.maxRounds}`;
 
       const listEl = document.getElementById('showdown-results-list');
-      listEl.innerHTML = sortedResults.map(item => {
+      listEl.innerHTML = sortedResults.map((item, idx) => {
         const isCaller = item.player.id === caller.id;
         const isNextStarter = item.player.id === nextStarter.id;
+        const displayOrder = idx + 1;
 
         // Sort player's revealed hand in ascending point/rank order (A=1 .. K=13, Jokers=20 last)
         const sortedHand = [...item.player.hand].sort((a, b) => {
@@ -1213,22 +1305,23 @@
           : '<span class="text-xs text-emerald-300 font-black">0 張</span>';
 
         return `
-          <div class="p-3 rounded-xl border-2 ${isCaller ? 'border-amber-400 bg-amber-400/10' : 'border-white/10 bg-white/5'}">
+          <div class="p-3 rounded-xl border-2 ${isCaller ? (callerSuccess ? 'border-emerald-400 bg-emerald-400/10' : 'border-rose-400 bg-rose-500/10') : 'border-white/10 bg-white/5'}">
             <div class="flex items-center justify-between mb-2">
-              <div class="flex items-center gap-2">
-                <span class="px-2 py-0.5 rounded-lg bg-slate-800 text-amber-300 font-black text-sm">#${item.rank}</span>
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="px-2 py-0.5 rounded-lg bg-slate-800 text-amber-300 font-black text-sm">#${displayOrder}</span>
                 <span class="text-xl">${item.player.avatar}</span>
                 <span class="font-black text-base text-white">${item.player.name}</span>
+                ${isCaller && !callerSuccess ? '<span class="px-1.5 py-0.5 rounded bg-rose-500 text-white text-xs font-black">攤牌失敗</span>' : ''}
                 ${isNextStarter && state.round < settings.maxRounds ? '<span class="px-1.5 py-0.5 rounded bg-sky-500/30 text-sky-200 text-xs font-black">下局先攻</span>' : ''}
               </div>
-              <div class="text-right">
+              <div class="text-right shrink-0">
                 <span class="text-base font-black ${item.addedPoints === 0 ? 'text-emerald-400' : 'text-rose-400'}">+${item.addedPoints}</span>
                 <span class="block text-xs font-black text-white/70">總分 ${item.player.score}</span>
               </div>
             </div>
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-1">${cardsMini}</div>
-              <span class="text-xs text-amber-200 font-black">${item.handPoints}點</span>
+              <span class="text-xs text-amber-200 font-black">${item.handPoints}點 (牌名次#${item.rank})</span>
             </div>
           </div>
         `;
@@ -1411,9 +1504,11 @@
         ? 'w-7 h-7'
         : size === 'opp-revealed'
           ? 'w-9 h-9'
-          : size === 'table'
-            ? 'w-12 h-12'
-            : 'w-14 h-14 sm:w-16 sm:h-16';
+          : size === 'table-sm'
+            ? 'w-10 h-10'
+            : size === 'table'
+              ? 'w-12 h-12'
+              : 'w-14 h-14 sm:w-16 sm:h-16';
 
       if (color === 'red') {
         return `
@@ -1447,6 +1542,7 @@
         showRevealedBadge = false,
         glow = false,
         showTapHint = false,
+        cardAttr = '',
         onClick = ''
       } = opts;
 
@@ -1454,9 +1550,11 @@
         ? 'w-9 h-12 text-xs rounded-lg'
         : size === 'opp-revealed'
           ? 'w-11 h-[62px] text-sm rounded-lg'
-          : size === 'table'
-            ? 'w-[70px] h-[100px] sm:w-[76px] sm:h-[108px] text-base'
-            : 'w-[70px] h-[104px] sm:w-[80px] sm:h-[116px] text-base';
+          : size === 'table-sm'
+            ? 'w-[54px] h-[78px] sm:w-[60px] sm:h-[86px] text-sm rounded-xl'
+            : size === 'table'
+              ? 'w-[70px] h-[100px] sm:w-[76px] sm:h-[108px] text-base'
+              : 'w-[70px] h-[104px] sm:w-[80px] sm:h-[116px] text-base';
 
       if (faceDown) {
         return `<div class="${sizeClasses} card-back shrink-0"></div>`;
@@ -1472,7 +1570,7 @@
 
       if (card.isJoker) {
         return `
-          <div ${onClick} class="playing-card ${sizeClasses} ${selectedClass} ${revealedClass} ${glowClass} relative flex items-center justify-center p-1">
+          <div ${cardAttr} ${onClick} class="playing-card ${sizeClasses} ${selectedClass} ${revealedClass} ${glowClass} relative flex items-center justify-center p-1">
             ${showRevealedBadge ? '<span class="absolute -top-2.5 left-1/2 -translate-x-1/2 px-1.5 py-0.2 rounded-md bg-amber-400 text-slate-950 font-black text-[10px] shadow z-10">👁</span>' : ''}
             ${getJokerSVG(card.color, size)}
             ${tapBadge}
@@ -1495,11 +1593,14 @@
         `;
       }
 
+      const topRankCls = size === 'table-sm' ? 'top-1 left-1.5 text-sm sm:text-base' : 'top-1.5 left-2 text-lg sm:text-xl';
+      const centerSuitSizeCls = size === 'table-sm' ? 'text-2xl sm:text-3xl' : 'text-4xl sm:text-5xl';
+
       return `
-        <div ${onClick} class="playing-card ${sizeClasses} ${colorClass} ${selectedClass} ${revealedClass} ${glowClass} relative flex items-center justify-center p-1.5">
+        <div ${cardAttr} ${onClick} class="playing-card ${sizeClasses} ${colorClass} ${selectedClass} ${revealedClass} ${glowClass} relative flex items-center justify-center p-1.5">
           ${showRevealedBadge ? '<span class="absolute -top-2.5 left-1/2 -translate-x-1/2 px-1.5 py-0.2 rounded-md bg-amber-400 text-slate-950 font-black text-[10px] shadow z-10">👁</span>' : ''}
-          <span class="absolute top-1.5 left-2 leading-none font-black text-lg sm:text-xl">${rankStr}</span>
-          <div class="text-4xl sm:text-5xl leading-none font-black flex items-center justify-center select-none">${suitStr}</div>
+          <span class="absolute ${topRankCls} leading-none font-black">${rankStr}</span>
+          <div class="${centerSuitSizeCls} leading-none font-black flex items-center justify-center select-none">${suitStr}</div>
           ${tapBadge}
         </div>
       `;
@@ -1516,7 +1617,9 @@
 
       oppZone.innerHTML = opponents.map(opp => {
         const isTurn = state.currentPlayerIndex === opp.id;
-        const canShowdownAlert = opp.hand.length <= 3;
+        // Only show "可攤牌" highlight when opponent finished their turn with <= 3 cards,
+        // or is currently in MOVE1 (hasn't drawn back up to 4 yet)
+        const canShowdownAlert = opp.hand.length <= 3 && (!isTurn || state.turnPhase === 'MOVE1');
         const cardsHTML = opp.hand.map(c => {
           const isPublic = settings.revealPickedCard && Boolean(c.revealed);
           return renderCardHTML(c, {
@@ -1590,15 +1693,18 @@
 
       const pickableZone = document.getElementById('pickable-zone');
       if (state.pickableCards.length > 0) {
+        const pickSize = state.pickableCards.length >= 3 ? 'table-sm' : 'table';
         const overlapCls = state.pickableCards.length >= 4
-          ? '-space-x-9'
-          : state.pickableCards.length >= 2
-            ? '-space-x-4'
-            : '';
-        pickableZone.className = `min-w-[74px] h-[104px] sm:h-28 px-2 rounded-2xl bg-black/35 border-2 border-dashed border-amber-400/45 flex items-center justify-center ${overlapCls}`;
+          ? '-space-x-7'
+          : state.pickableCards.length === 3
+            ? '-space-x-5'
+            : state.pickableCards.length === 2
+              ? '-space-x-3'
+              : '';
+        pickableZone.className = `min-w-[74px] h-[104px] sm:h-28 px-1.5 rounded-2xl bg-black/35 border-2 border-dashed border-amber-400/45 flex items-center justify-center ${overlapCls}`;
         pickableZone.innerHTML = state.pickableCards.map((c, idx) => {
           const html = renderCardHTML(c, {
-            size: 'table',
+            size: pickSize,
             glow: isHumanMove2,
             showTapHint: isHumanMove2 && idx === state.pickableCards.length - 1,
             onClick: isHumanMove2 ? `onclick="handlePickDiscardCard('${c.id}')"` : ''
@@ -1612,15 +1718,18 @@
 
       const pendingZone = document.getElementById('pending-zone');
       if (state.pendingPickableCards.length > 0) {
+        const pendingSize = state.pendingPickableCards.length >= 3 ? 'table-sm' : 'table';
         const pendingOverlapCls = state.pendingPickableCards.length >= 4
-          ? '-space-x-9'
-          : state.pendingPickableCards.length >= 2
-            ? '-space-x-4'
-            : '';
-        pendingZone.className = `min-w-[74px] h-[104px] sm:h-28 px-2 rounded-2xl bg-black/25 border border-white/10 flex items-center justify-center opacity-85 ${pendingOverlapCls}`;
+          ? '-space-x-7'
+          : state.pendingPickableCards.length === 3
+            ? '-space-x-5'
+            : state.pendingPickableCards.length === 2
+              ? '-space-x-3'
+              : '';
+        pendingZone.className = `min-w-[74px] h-[104px] sm:h-28 px-1.5 rounded-2xl bg-black/25 border border-white/10 flex items-center justify-center opacity-85 ${pendingOverlapCls}`;
         pendingZone.innerHTML = state.pendingPickableCards.map((c, idx) => {
           const html = renderCardHTML(c, {
-            size: 'table'
+            size: pendingSize
           });
           return html.replace('<div ', `<div style="z-index: ${idx + 1};" `);
         }).join('');
@@ -1664,7 +1773,7 @@
       if (cardCount === 0) {
         handContainer.innerHTML = `<div class="text-sm text-emerald-300 font-black py-4">0 張手牌</div>`;
       } else {
-        // Keep every card clearly separated without horizontal overlap so tapping is effortless
+        // Keep every card clearly separated without horizontal overlap so tapping & dragging is effortless
         const compactSize = cardCount >= 6 ? 'table' : 'normal';
         handContainer.innerHTML = human.hand.map((card, i) => {
           const isSelected = state.selectedIds.has(card.id);
@@ -1673,7 +1782,7 @@
             size: compactSize,
             selected: isSelected,
             showRevealedBadge: settings.revealPickedCard && Boolean(card.revealed),
-            onClick: `onclick="toggleCardSelection('${card.id}')"`
+            cardAttr: `data-hand-card-id="${card.id}"`
           });
           return html.replace('<div ', `<div style="${zIndexStyle}" `);
         }).join('');
@@ -1681,6 +1790,135 @@
 
       // 6. Bottom Touch Action Bar
       renderActionBar(human);
+    }
+
+    // --- Hand Drag-Select & Drag-to-Discard Gesture Support ---
+    const dragState = {
+      active: false,
+      startX: 0,
+      startY: 0,
+      curX: 0,
+      curY: 0,
+      mode: 'select', // 'select' or 'deselect'
+      touchedCardIds: new Set(),
+      draggedAboveTable: false
+    };
+
+    function initHandDragControls() {
+      const handContainer = document.getElementById('human-hand-container');
+      if (!handContainer) return;
+
+      const onPointerDown = (clientX, clientY, target) => {
+        if (state.currentPlayerIndex !== 0 || state.turnPhase !== 'MOVE1') return;
+        const cardEl = target ? target.closest('[data-hand-card-id]') : null;
+        if (!cardEl) return;
+
+        const cid = cardEl.getAttribute('data-hand-card-id');
+        dragState.active = true;
+        dragState.startX = clientX;
+        dragState.startY = clientY;
+        dragState.curX = clientX;
+        dragState.curY = clientY;
+        dragState.touchedCardIds.clear();
+        dragState.draggedAboveTable = false;
+
+        // Toggle the initial card and set swipe mode accordingly
+        const wasSelected = state.selectedIds.has(cid);
+        dragState.mode = wasSelected ? 'deselect' : 'select';
+        dragState.touchedCardIds.add(cid);
+
+        playSound('tap');
+        if (dragState.mode === 'select') state.selectedIds.add(cid);
+        else state.selectedIds.delete(cid);
+        renderAll();
+      };
+
+      const onPointerMove = (clientX, clientY) => {
+        if (!dragState.active) return;
+        dragState.curX = clientX;
+        dragState.curY = clientY;
+
+        // Check if user dragged upward onto the center table zone to discard
+        const handRect = handContainer.getBoundingClientRect();
+        if (clientY < handRect.top - 24 && state.selectedIds.size > 0) {
+          dragState.draggedAboveTable = true;
+          const pendingZone = document.getElementById('pending-zone');
+          if (pendingZone) {
+            pendingZone.classList.add('ring-4', 'ring-amber-400', 'bg-amber-400/20');
+          }
+          return;
+        } else {
+          dragState.draggedAboveTable = false;
+          const pendingZone = document.getElementById('pending-zone');
+          if (pendingZone) {
+            pendingZone.classList.remove('ring-4', 'ring-amber-400', 'bg-amber-400/20');
+          }
+        }
+
+        // Swipe across other hand cards to multi-select / multi-deselect
+        const hitEl = document.elementFromPoint(clientX, clientY);
+        const cardEl = hitEl ? hitEl.closest('[data-hand-card-id]') : null;
+        if (cardEl) {
+          const cid = cardEl.getAttribute('data-hand-card-id');
+          if (!dragState.touchedCardIds.has(cid)) {
+            dragState.touchedCardIds.add(cid);
+            playSound('tap');
+            if (dragState.mode === 'select') state.selectedIds.add(cid);
+            else state.selectedIds.delete(cid);
+            renderAll();
+          }
+        }
+      };
+
+      const onPointerUp = () => {
+        if (!dragState.active) return;
+        const shouldDiscard = dragState.draggedAboveTable;
+        dragState.active = false;
+        dragState.draggedAboveTable = false;
+
+        const pendingZone = document.getElementById('pending-zone');
+        if (pendingZone) {
+          pendingZone.classList.remove('ring-4', 'ring-amber-400', 'bg-amber-400/20');
+        }
+
+        if (shouldDiscard && state.selectedIds.size > 0) {
+          handleHumanDiscard();
+        }
+      };
+
+      handContainer.addEventListener('touchstart', e => {
+        if (e.touches.length === 1) {
+          const t = e.touches[0];
+          onPointerDown(t.clientX, t.clientY, e.target);
+        }
+      }, { passive: true });
+
+      window.addEventListener('touchmove', e => {
+        if (dragState.active && e.touches.length === 1) {
+          const t = e.touches[0];
+          onPointerMove(t.clientX, t.clientY);
+        }
+      }, { passive: true });
+
+      window.addEventListener('touchend', () => {
+        onPointerUp();
+      }, { passive: true });
+
+      handContainer.addEventListener('mousedown', e => {
+        if (e.button === 0) {
+          onPointerDown(e.clientX, e.clientY, e.target);
+        }
+      });
+
+      window.addEventListener('mousemove', e => {
+        if (dragState.active) {
+          onPointerMove(e.clientX, e.clientY);
+        }
+      });
+
+      window.addEventListener('mouseup', () => {
+        onPointerUp();
+      });
     }
 
     function clearSelection() {
@@ -1767,6 +2005,7 @@
     window.onload = function() {
       renderSoundButton();
       syncSettingsUI();
+      initHandDragControls();
       applySettingsAndRestart();
     };
   </script>
