@@ -100,6 +100,11 @@
       touch-action: pan-y;
     }
 
+    #human-hand-container,
+    #human-hand-container [data-hand-card-id] {
+      touch-action: none !important;
+    }
+
     .opp-showdown-alert {
       animation: oppAlertPulse 1.3s infinite ease-in-out;
     }
@@ -244,7 +249,7 @@
       </div>
 
       <!-- Human Hand Fan -->
-      <div id="human-hand-container" style="touch-action: none;" class="w-full min-h-[126px] sm:min-h-[136px] flex flex-wrap items-end justify-center gap-1.5 pt-4 pb-1 px-1 overflow-visible">
+      <div id="human-hand-container" class="w-full min-h-[126px] sm:min-h-[136px] flex flex-wrap items-end justify-center gap-1.5 pt-4 pb-1 px-1 overflow-visible">
         <!-- Cards rendered dynamically -->
       </div>
 
@@ -1856,6 +1861,8 @@
       const container = document.getElementById('human-hand-container');
       if (!container) return;
 
+      const SWIPE_THRESHOLD = 40;
+      let activePointerId = null;
       let isSwiping = false;
       let swipeTargetSelect = true;
       let visitedIds = new Set();
@@ -1877,17 +1884,21 @@
         }
       }
 
-      container.addEventListener('touchstart', (e) => {
+      function onPointerDown(e) {
         if (state.currentPlayerIndex !== 0 || state.turnPhase !== 'MOVE1') return;
-        if (!e.touches || e.touches.length !== 1) return;
+        if (activePointerId !== null) return;
 
-        const touch = e.touches[0];
-        startX = touch.clientX;
-        startY = touch.clientY;
+        activePointerId = e.pointerId;
+        startX = e.clientX;
+        startY = e.clientY;
         isSwiping = false;
         visitedIds.clear();
 
-        const el = document.elementFromPoint(touch.clientX, touch.clientY);
+        if (container.setPointerCapture) {
+          try { container.setPointerCapture(e.pointerId); } catch (err) {}
+        }
+
+        const el = document.elementFromPoint(e.clientX, e.clientY);
         const cardEl = el ? el.closest('[data-hand-card-id]') : null;
         if (cardEl) {
           const cid = cardEl.getAttribute('data-hand-card-id');
@@ -1896,19 +1907,17 @@
         } else {
           swipeTargetSelect = true;
         }
-      }, { passive: true });
+      }
 
-      container.addEventListener('touchmove', (e) => {
+      function onPointerMove(e) {
+        if (e.pointerId !== activePointerId) return;
         if (state.currentPlayerIndex !== 0 || state.turnPhase !== 'MOVE1') return;
-        if (!e.touches || e.touches.length !== 1) return;
 
-        const touch = e.touches[0];
-        const dx = Math.abs(touch.clientX - startX);
-        const dy = Math.abs(touch.clientY - startY);
+        const dx = Math.abs(e.clientX - startX);
+        const dy = Math.abs(e.clientY - startY);
 
-        if (!isSwiping && (dx > 8 || dy > 8)) {
+        if (!isSwiping && (dx >= SWIPE_THRESHOLD || dy >= SWIPE_THRESHOLD)) {
           isSwiping = true;
-          // Apply initial card if swipe started on a card
           visitedIds.forEach(cid => {
             const currentlySelected = state.selectedIds.has(cid);
             if (swipeTargetSelect && !currentlySelected) {
@@ -1925,20 +1934,28 @@
 
         if (isSwiping) {
           if (e.cancelable) e.preventDefault();
-          const el = document.elementFromPoint(touch.clientX, touch.clientY);
+          const el = document.elementFromPoint(e.clientX, e.clientY);
           const cardEl = el ? el.closest('[data-hand-card-id]') : null;
           if (cardEl) {
             applyCardSwipeState(cardEl.getAttribute('data-hand-card-id'));
           }
         }
-      }, { passive: false });
+      }
 
-      container.addEventListener('touchend', () => {
-        if (isSwiping) {
-          isSwiping = false;
-          visitedIds.clear();
+      function onPointerUp(e) {
+        if (e.pointerId !== activePointerId) return;
+        if (container.releasePointerCapture) {
+          try { container.releasePointerCapture(e.pointerId); } catch (err) {}
         }
-      }, { passive: true });
+        activePointerId = null;
+        isSwiping = false;
+        visitedIds.clear();
+      }
+
+      container.addEventListener('pointerdown', onPointerDown);
+      container.addEventListener('pointermove', onPointerMove);
+      container.addEventListener('pointerup', onPointerUp);
+      container.addEventListener('pointercancel', onPointerUp);
     }
 
     window.onload = function() {
