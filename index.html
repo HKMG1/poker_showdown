@@ -38,27 +38,6 @@
       touch-action: manipulation;
     }
 
-    html, body {
-      margin: 0;
-      padding: 0;
-      width: 100%;
-      height: 100dvh;
-      overflow: hidden;
-      font-family: 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
-      background: radial-gradient(circle at 50% 30%, #115e3b 0%, #05321e 65%, #021a0f 100%);
-      color: #ffffff;
-    }
-
-    .app-shell {
-      width: 100%;
-      height: 100dvh;
-      padding-top: env(safe-area-inset-top, 0px);
-      padding-bottom: env(safe-area-inset-bottom, 0px);
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-    }
-
     /* Playing Cards */
     .playing-card {
       position: relative;
@@ -265,7 +244,7 @@
       </div>
 
       <!-- Human Hand Fan -->
-      <div id="human-hand-container" class="w-full min-h-[126px] sm:min-h-[136px] flex flex-wrap items-end justify-center gap-1.5 pt-4 pb-1 px-1 overflow-visible">
+      <div id="human-hand-container" style="touch-action: none;" class="w-full min-h-[126px] sm:min-h-[136px] flex flex-wrap items-end justify-center gap-1.5 pt-4 pb-1 px-1 overflow-visible">
         <!-- Cards rendered dynamically -->
       </div>
 
@@ -392,7 +371,7 @@
           <div class="text-rose-300 font-black">3️⃣ 攤牌計分（低分勝）</div>
           <div>• 點數：A=1，J/Q/K=10，鬼牌=20（同分並列較大名次）。</div>
           <div>• 攤牌第 1 名：<strong>+0</strong>；非第 1 名：<strong>max(3N, 10+2L)</strong>；墊底：<strong>max(6N, 10+2L)</strong>。</div>
-          <div>• 其他人：<strong>+N</strong>（最後一名 <strong>+2N</strong>）。下回合由加分最多者先攻。</div>
+          <div>• 其他人：<strong>+N</strong>（最後一名 <strong>+2N</strong>）。下回合由最後一名（並列則隨機）先攻。</div>
         </div>
       </div>
       <div class="p-3 border-t border-white/10 bg-slate-950/60">
@@ -550,11 +529,11 @@
       pickableOwnerId: -1,
       pendingPickableCards: [],
       currentPlayerIndex: 0,
-      nextRoundStarterIndex: null, // Determined by highest points gained in previous round
+      nextRoundStarterIndex: null,
       turnPhase: 'MOVE1', // 'MOVE1' | 'MOVE2' | 'SHOWDOWN'
       selectedIds: new Set(),
-      historyLogs: [], // Array of { type: 'INIT'|'DISCARD'|'DRAW'|'PICK'|'SHOWDOWN', player, cards }
-      roundScoreHistory: [], // Array of { round, callerName, callerAvatar, callerSuccess, entries: [{ id, name, avatar, rank, added, total }] }
+      historyLogs: [],
+      roundScoreHistory: [],
       historyTab: 'actions',
       aiTimer: null,
       toastTimer: null
@@ -1049,7 +1028,7 @@
         recordHistory('INIT', null, [starterCard]);
       }
 
-      // Round 1: random player; Round 2+: player who gained the MOST points in the previous showdown
+      // Round 1: random player; Round 2+: last-place player (or random among joint last-place)
       if (state.round === 1 || state.nextRoundStarterIndex === null) {
         state.currentPlayerIndex = Math.floor(Math.random() * state.players.length);
       } else {
@@ -1414,10 +1393,9 @@
         let pickedCard = null;
 
         if (state.pickableCards.length > 0) {
-          // Check if any OTHER player currently has <= 3 cards (able to showdown immediately)
           const anyOtherCanShowdown = state.players.some(p => p.id !== ai.id && p.hand.length <= 3);
 
-          // 1. If no other player can immediately showdown, prioritize picking a Joker!
+          // 1. If no other player can immediately showdown, prioritize picking a Joker
           if (!anyOtherCanShowdown) {
             const jokerCard = state.pickableCards.find(c => c.isJoker);
             if (jokerCard) {
@@ -1425,10 +1403,10 @@
             }
           }
 
-          // 2. Otherwise check for low-point cards (<= 3 pts, e.g. A, 2, 3) or matching pairs
+          // 2. Otherwise check for low-point cards (<= 3 pts) or matching pairs
           if (!pickedCard) {
             for (const candidate of state.pickableCards) {
-              if (candidate.isJoker) continue; // Avoid picking 20-pt Joker if opponent might showdown soon
+              if (candidate.isJoker) continue;
               const hasPair = ai.hand.some(h => !h.isJoker && h.rank === candidate.rank);
               if (hasPair || getCardPoints(candidate) <= 3) {
                 pickedCard = candidate;
@@ -1470,10 +1448,8 @@
 
         let jokerAdjust = 0;
         if (anyoneCanShowdown) {
-          // Someone can already showdown (<= 3 cards): urgently dump 20-pt Jokers!
           jokerAdjust = jokerCount * 1200;
         } else {
-          // Nobody can showdown yet: keep Jokers as much as possible
           jokerAdjust = -jokerCount * 1200;
         }
 
@@ -1484,7 +1460,6 @@
           acePenalty = aceCount * 60;
         }
 
-        // Prefer multi-card combos and dumping high-point cards (10, J, Q, K)
         const utility = subset.length * 30 + ptsSum * 2 + jokerAdjust - acePenalty;
         if (utility > bestUtility) {
           bestUtility = utility;
@@ -1494,7 +1469,6 @@
 
       if (bestCombo) return bestCombo;
 
-      // Fallback: if someone can showdown, dump Joker first; otherwise keep Joker & Ace
       const sorted = [...hand].sort((a, b) => {
         const scoreA = a.isJoker ? (anyoneCanShowdown ? 2000 : -2000) : (a.rank === 1 ? -50 : getCardPoints(a));
         const scoreB = b.isJoker ? (anyoneCanShowdown ? 2000 : -2000) : (b.rank === 1 ? -50 : getCardPoints(b));
@@ -1778,7 +1752,6 @@
       if (cardCount === 0) {
         handContainer.innerHTML = `<div class="text-sm text-emerald-300 font-black py-4">0 張手牌</div>`;
       } else {
-        // Keep every card clearly separated without horizontal overlap so tapping is effortless
         const compactSize = cardCount >= 6 ? 'table' : 'normal';
         handContainer.innerHTML = human.hand.map((card, i) => {
           const isSelected = state.selectedIds.has(card.id);
@@ -1879,9 +1852,99 @@
       if (state.players.length > 0) renderAll();
     });
 
+    function initHandSwipeControls() {
+      const container = document.getElementById('human-hand-container');
+      if (!container) return;
+
+      let isSwiping = false;
+      let swipeTargetSelect = true;
+      let visitedIds = new Set();
+      let startX = 0;
+      let startY = 0;
+
+      function applyCardSwipeState(cardId) {
+        if (!cardId || visitedIds.has(cardId)) return;
+        visitedIds.add(cardId);
+        const currentlySelected = state.selectedIds.has(cardId);
+        if (swipeTargetSelect && !currentlySelected) {
+          state.selectedIds.add(cardId);
+          playSound('tap');
+          renderAll();
+        } else if (!swipeTargetSelect && currentlySelected) {
+          state.selectedIds.delete(cardId);
+          playSound('tap');
+          renderAll();
+        }
+      }
+
+      container.addEventListener('touchstart', (e) => {
+        if (state.currentPlayerIndex !== 0 || state.turnPhase !== 'MOVE1') return;
+        if (!e.touches || e.touches.length !== 1) return;
+
+        const touch = e.touches[0];
+        startX = touch.clientX;
+        startY = touch.clientY;
+        isSwiping = false;
+        visitedIds.clear();
+
+        const el = document.elementFromPoint(touch.clientX, touch.clientY);
+        const cardEl = el ? el.closest('[data-hand-card-id]') : null;
+        if (cardEl) {
+          const cid = cardEl.getAttribute('data-hand-card-id');
+          swipeTargetSelect = !state.selectedIds.has(cid);
+          visitedIds.add(cid);
+        } else {
+          swipeTargetSelect = true;
+        }
+      }, { passive: true });
+
+      container.addEventListener('touchmove', (e) => {
+        if (state.currentPlayerIndex !== 0 || state.turnPhase !== 'MOVE1') return;
+        if (!e.touches || e.touches.length !== 1) return;
+
+        const touch = e.touches[0];
+        const dx = Math.abs(touch.clientX - startX);
+        const dy = Math.abs(touch.clientY - startY);
+
+        if (!isSwiping && (dx > 8 || dy > 8)) {
+          isSwiping = true;
+          // Apply initial card if swipe started on a card
+          visitedIds.forEach(cid => {
+            const currentlySelected = state.selectedIds.has(cid);
+            if (swipeTargetSelect && !currentlySelected) {
+              state.selectedIds.add(cid);
+              playSound('tap');
+              renderAll();
+            } else if (!swipeTargetSelect && currentlySelected) {
+              state.selectedIds.delete(cid);
+              playSound('tap');
+              renderAll();
+            }
+          });
+        }
+
+        if (isSwiping) {
+          if (e.cancelable) e.preventDefault();
+          const el = document.elementFromPoint(touch.clientX, touch.clientY);
+          const cardEl = el ? el.closest('[data-hand-card-id]') : null;
+          if (cardEl) {
+            applyCardSwipeState(cardEl.getAttribute('data-hand-card-id'));
+          }
+        }
+      }, { passive: false });
+
+      container.addEventListener('touchend', () => {
+        if (isSwiping) {
+          isSwiping = false;
+          visitedIds.clear();
+        }
+      }, { passive: true });
+    }
+
     window.onload = function() {
       renderSoundButton();
       syncSettingsUI();
+      initHandSwipeControls();
       applySettingsAndRestart();
     };
   </script>
