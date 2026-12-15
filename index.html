@@ -456,6 +456,11 @@
     }, { passive: false });
     let lastTouchEndTime = 0;
     document.addEventListener('touchend', e => {
+      const target = e.target;
+      if (target && target.closest('button, input, [data-hand-card-id], .playing-card')) {
+        lastTouchEndTime = Date.now();
+        return;
+      }
       const now = Date.now();
       if (now - lastTouchEndTime <= 300) {
         e.preventDefault();
@@ -1773,7 +1778,7 @@
       if (cardCount === 0) {
         handContainer.innerHTML = `<div class="text-sm text-emerald-300 font-black py-4">0 張手牌</div>`;
       } else {
-        // Keep every card clearly separated without horizontal overlap so tapping & dragging is effortless
+        // Keep every card clearly separated without horizontal overlap so tapping is effortless
         const compactSize = cardCount >= 6 ? 'table' : 'normal';
         handContainer.innerHTML = human.hand.map((card, i) => {
           const isSelected = state.selectedIds.has(card.id);
@@ -1782,7 +1787,8 @@
             size: compactSize,
             selected: isSelected,
             showRevealedBadge: settings.revealPickedCard && Boolean(card.revealed),
-            cardAttr: `data-hand-card-id="${card.id}"`
+            cardAttr: `data-hand-card-id="${card.id}"`,
+            onClick: `onclick="toggleCardSelection('${card.id}')"`
           });
           return html.replace('<div ', `<div style="${zIndexStyle}" `);
         }).join('');
@@ -1790,135 +1796,6 @@
 
       // 6. Bottom Touch Action Bar
       renderActionBar(human);
-    }
-
-    // --- Hand Drag-Select & Drag-to-Discard Gesture Support ---
-    const dragState = {
-      active: false,
-      startX: 0,
-      startY: 0,
-      curX: 0,
-      curY: 0,
-      mode: 'select', // 'select' or 'deselect'
-      touchedCardIds: new Set(),
-      draggedAboveTable: false
-    };
-
-    function initHandDragControls() {
-      const handContainer = document.getElementById('human-hand-container');
-      if (!handContainer) return;
-
-      const onPointerDown = (clientX, clientY, target) => {
-        if (state.currentPlayerIndex !== 0 || state.turnPhase !== 'MOVE1') return;
-        const cardEl = target ? target.closest('[data-hand-card-id]') : null;
-        if (!cardEl) return;
-
-        const cid = cardEl.getAttribute('data-hand-card-id');
-        dragState.active = true;
-        dragState.startX = clientX;
-        dragState.startY = clientY;
-        dragState.curX = clientX;
-        dragState.curY = clientY;
-        dragState.touchedCardIds.clear();
-        dragState.draggedAboveTable = false;
-
-        // Toggle the initial card and set swipe mode accordingly
-        const wasSelected = state.selectedIds.has(cid);
-        dragState.mode = wasSelected ? 'deselect' : 'select';
-        dragState.touchedCardIds.add(cid);
-
-        playSound('tap');
-        if (dragState.mode === 'select') state.selectedIds.add(cid);
-        else state.selectedIds.delete(cid);
-        renderAll();
-      };
-
-      const onPointerMove = (clientX, clientY) => {
-        if (!dragState.active) return;
-        dragState.curX = clientX;
-        dragState.curY = clientY;
-
-        // Check if user dragged upward onto the center table zone to discard
-        const handRect = handContainer.getBoundingClientRect();
-        if (clientY < handRect.top - 24 && state.selectedIds.size > 0) {
-          dragState.draggedAboveTable = true;
-          const pendingZone = document.getElementById('pending-zone');
-          if (pendingZone) {
-            pendingZone.classList.add('ring-4', 'ring-amber-400', 'bg-amber-400/20');
-          }
-          return;
-        } else {
-          dragState.draggedAboveTable = false;
-          const pendingZone = document.getElementById('pending-zone');
-          if (pendingZone) {
-            pendingZone.classList.remove('ring-4', 'ring-amber-400', 'bg-amber-400/20');
-          }
-        }
-
-        // Swipe across other hand cards to multi-select / multi-deselect
-        const hitEl = document.elementFromPoint(clientX, clientY);
-        const cardEl = hitEl ? hitEl.closest('[data-hand-card-id]') : null;
-        if (cardEl) {
-          const cid = cardEl.getAttribute('data-hand-card-id');
-          if (!dragState.touchedCardIds.has(cid)) {
-            dragState.touchedCardIds.add(cid);
-            playSound('tap');
-            if (dragState.mode === 'select') state.selectedIds.add(cid);
-            else state.selectedIds.delete(cid);
-            renderAll();
-          }
-        }
-      };
-
-      const onPointerUp = () => {
-        if (!dragState.active) return;
-        const shouldDiscard = dragState.draggedAboveTable;
-        dragState.active = false;
-        dragState.draggedAboveTable = false;
-
-        const pendingZone = document.getElementById('pending-zone');
-        if (pendingZone) {
-          pendingZone.classList.remove('ring-4', 'ring-amber-400', 'bg-amber-400/20');
-        }
-
-        if (shouldDiscard && state.selectedIds.size > 0) {
-          handleHumanDiscard();
-        }
-      };
-
-      handContainer.addEventListener('touchstart', e => {
-        if (e.touches.length === 1) {
-          const t = e.touches[0];
-          onPointerDown(t.clientX, t.clientY, e.target);
-        }
-      }, { passive: true });
-
-      window.addEventListener('touchmove', e => {
-        if (dragState.active && e.touches.length === 1) {
-          const t = e.touches[0];
-          onPointerMove(t.clientX, t.clientY);
-        }
-      }, { passive: true });
-
-      window.addEventListener('touchend', () => {
-        onPointerUp();
-      }, { passive: true });
-
-      handContainer.addEventListener('mousedown', e => {
-        if (e.button === 0) {
-          onPointerDown(e.clientX, e.clientY, e.target);
-        }
-      });
-
-      window.addEventListener('mousemove', e => {
-        if (dragState.active) {
-          onPointerMove(e.clientX, e.clientY);
-        }
-      });
-
-      window.addEventListener('mouseup', () => {
-        onPointerUp();
-      });
     }
 
     function clearSelection() {
@@ -2005,7 +1882,6 @@
     window.onload = function() {
       renderSoundButton();
       syncSettingsUI();
-      initHandDragControls();
       applySettingsAndRestart();
     };
   </script>
