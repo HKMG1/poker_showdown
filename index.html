@@ -1,0 +1,353 @@
+<!-- ... existing code ... -->
+          <div class="bg-white/5 rounded-xl p-3">
+            <h4 class="font-black text-emerald-300 text-sm mb-1">2. 每回合兩動流程</h4>
+            <p class="font-bold text-amber-300 mt-1">【第一動：三選一】</p>
+            <ul class="list-disc pl-4 space-y-1 mb-2">
+              <li><strong>出同點數牌</strong>：打出任意張數點數相同的牌（可搭同色鬼牌，且當次打出的每張牌必須對應不同花色，最多 4 張）。</li>
+              <li><strong>出同花順</strong>：打出至少 3 張同花色且點數連續的牌（A 可接 2 組成 <strong>A-2-3</strong>，或接在 K 後組成 <strong>Q-K-A</strong>，但<strong>不可 K-A-2 循環相連</strong>；可搭同色鬼牌補齊缺口）。</li>
+              <li><strong>喊出攤牌</strong>：當你手牌 <strong>≤ 3 張</strong> 時，可選擇直接攤牌結束本回合！</li>
+            </ul>
+            <p class="font-bold text-sky-300">【第二動：二選一（未攤牌時執行）】</p>
+            <ul class="list-disc pl-4 space-y-1">
+              <li><strong>從牌庫抽牌</strong>：抽取 1 張暗牌。</li>
+              <li><strong>從棄牌區撿牌</strong>：拿取 1 張牌（<strong>僅限首回合翻開的起始牌，或上一位玩家剛剛打出的棄牌</strong>，不可撿取自己本回合第一動剛打出的牌）。<strong>若設定開啟「撿牌明牌展示」，撿起的牌將標記為「明牌」並持續公開展示給所有玩家，直到將該牌打出為止。</strong></li>
+            </ul>
+          </div>
+
+          <div class="bg-white/5 rounded-xl p-3">
+<!-- ... existing code ... -->
+      <!-- Discard Zone (Pickable from previous player / initial turn + Current player's pending discard) -->
+      <div class="flex flex-col items-center">
+        <div class="flex items-center gap-2 sm:gap-3">
+          <!-- Pickable Cards Pool (Initial Turn 1 Card OR Previous Player's Discards) -->
+          <div id="pickable-zone-wrapper" onclick="handlePickableZoneTap()" class="flex flex-col items-center cursor-pointer group">
+            <div id="pickable-cards-display" class="min-w-[66px] sm:min-w-[78px] h-[88px] sm:h-[104px] rounded-xl border-2 border-dashed border-white/25 bg-black/25 flex items-center justify-center p-1 transition-all">
+              <!-- Rendered dynamically -->
+            </div>
+            <span id="pickable-zone-label" class="text-[10px] font-bold text-emerald-200/80 mt-1 text-center max-w-[110px] truncate">可撿取棄牌</span>
+          </div>
+
+          <!-- Current Turn Pending Discard (Not pickable by current player) -->
+          <div id="pending-discard-wrapper" class="hidden flex-col items-center">
+            <div id="pending-discard-display" class="min-w-[66px] sm:min-w-[78px] h-[88px] sm:h-[104px] rounded-xl border border-white/15 bg-black/35 flex items-center justify-center p-1 opacity-85">
+              <!-- Rendered dynamically -->
+            </div>
+            <span class="text-[10px] font-bold text-white/50 mt-1 text-center">本回合剛棄(不可撿)</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Turn Status Banner -->
+<!-- ... existing code ... -->
+let gameState = {
+  round: 1,
+  players: [],
+  deck: [],
+  discardHistory: [],
+  // Cards currently available to be picked in Move 2 (initial face-up card on Turn 1, or previous player's Move 1 discards)
+  pickableCards: [],
+  // -1 = initial face-up card from draw pile (Turn 1 only), >= 0 = player index who discarded pickableCards
+  pickableOwnerId: -1,
+  // Cards discarded by the current player during Move 1 (held separately until Move 2 finishes, then promoted to pickableCards)
+  pendingPickableCards: [],
+  isFirstTurnOfRound: true,
+  currentPlayerIndex: 0,
+  movePhase: 1, // 1 = Discard/Showdown, 2 = Draw/Pick
+  selectedCardIds: new Set(),
+  isAnimating: false,
+  roundActive: false
+};
+
+// --- Web Audio API Sound Effects ---
+// ... existing code ... -->
+function startNewRound() {
+  gameState.deck = buildDeck();
+  gameState.discardHistory = [];
+  gameState.pickableCards = [];
+  gameState.pickableOwnerId = -1;
+  gameState.pendingPickableCards = [];
+  gameState.isFirstTurnOfRound = true;
+  gameState.selectedCardIds.clear();
+  gameState.movePhase = 1;
+  gameState.roundActive = true;
+  gameState.isAnimating = false;
+
+  // Deal 5 cards to each player
+  gameState.players.forEach(p => {
+    p.hand = [];
+    for (let i = 0; i < 5; i++) {
+      p.hand.push(gameState.deck.pop());
+    }
+    if (p.isHuman) sortHand(p.hand);
+  });
+
+  // Flip 1 initial card from draw pile to pickable discard zone (first turn only)
+  const initialCard = gameState.deck.pop();
+  initialCard.revealed = false;
+  gameState.discardHistory.push(initialCard);
+  gameState.pickableCards = [initialCard];
+  gameState.pickableOwnerId = -1;
+
+  // Select random starting player
+  gameState.currentPlayerIndex = Math.floor(Math.random() * gameState.players.length);
+
+  renderAll();
+  const starter = gameState.players[gameState.currentPlayerIndex];
+  setTurnBanner(`第 ${gameState.round} 回合開始！隨機由 ${starter.name} 先攻（第一動）`, 'info');
+
+  if (!starter.isHuman) {
+    scheduleAITurn();
+  }
+}
+
+// --- Card & Combination Validation ---
+// ... existing code ... -->
+function executeDiscard(playerIndex, cardIds) {
+  const player = gameState.players[playerIndex];
+  const discarded = [];
+
+  // Remove discarded cards from player's hand and clear any revealed flag
+  player.hand = player.hand.filter(c => {
+    if (cardIds.includes(c.id)) {
+      c.revealed = false;
+      discarded.push(c);
+      return false;
+    }
+    return true;
+  });
+
+  // Store current player's newly discarded cards in pendingPickableCards.
+  // Keep gameState.pickableCards untouched so Move 2 ONLY lets this player pick
+  // from the initial card (Turn 1) or the previous player's discarded cards!
+  gameState.pendingPickableCards = discarded;
+  gameState.discardHistory.push(...discarded);
+  gameState.selectedCardIds.clear();
+  gameState.movePhase = 2;
+
+  playSfx('discard');
+  const desc = discarded.map(formatCardShort).join(' ');
+  const canPickOther = gameState.pickableCards.length > 0;
+  setTurnBanner(
+    `${player.name} 打出了 ${desc} → 請執行第二動（抽牌${canPickOther ? ' 或 撿取上家棄牌' : ''}）`,
+    'info'
+  );
+  renderAll();
+}
+
+function executeDrawFromDeck(playerIndex) {
+  const player = gameState.players[playerIndex];
+  if (gameState.deck.length === 0) {
+    // Reshuffle discard history except active pickableCards & pendingPickableCards
+    const protectedIds = new Set([
+      ...gameState.pickableCards.map(c => c.id),
+      ...gameState.pendingPickableCards.map(c => c.id)
+    ]);
+    const recyclable = gameState.discardHistory.filter(c => !protectedIds.has(c.id));
+    if (recyclable.length === 0) {
+      setTurnBanner('牌庫與可重洗棄牌皆已耗盡，本回合平局結束！', 'warn');
+      triggerShowdown(playerIndex, true);
+      return;
+    }
+    gameState.deck = shuffleArray(recyclable);
+    gameState.discardHistory = [
+      ...gameState.pickableCards,
+      ...gameState.pendingPickableCards
+    ];
+  }
+
+  const drawn = gameState.deck.pop();
+  drawn.revealed = false;
+  player.hand.push(drawn);
+  if (player.isHuman) sortHand(player.hand);
+
+  playSfx('draw');
+  setTurnBanner(`${player.name} 從牌庫抽了 1 張牌`, 'info');
+  endPlayerTurn();
+}
+
+function executePickDiscard(playerIndex, cardId) {
+  const player = gameState.players[playerIndex];
+  // Strictly search ONLY in gameState.pickableCards (never pendingPickableCards)
+  const idx = gameState.pickableCards.findIndex(c => c.id === cardId);
+  if (idx === -1) return;
+
+  const [pickedCard] = gameState.pickableCards.splice(idx, 1);
+  // Mark card as revealed if setting is enabled so it stays face-up until discarded
+  pickedCard.revealed = settings.revealPickedCard;
+  player.hand.push(pickedCard);
+  if (player.isHuman) sortHand(player.hand);
+
+  playSfx('draw');
+  const revealNote = settings.revealPickedCard ? '（明牌展示）' : '';
+  const sourceNote = gameState.pickableOwnerId === -1
+    ? '起始翻開牌'
+    : `${gameState.players[gameState.pickableOwnerId].name} 的棄牌`;
+  setTurnBanner(`${player.name} 撿起了${sourceNote} ${formatCardShort(pickedCard)}${revealNote}`, 'info');
+  endPlayerTurn();
+}
+
+function endPlayerTurn() {
+  const finishedPlayerIndex = gameState.currentPlayerIndex;
+
+  // Promote the current player's Move 1 discards to become the pickable pool for the NEXT player.
+  // Any unpicked cards from the previous turn (including Turn 1's initial face-up card) are no longer pickable!
+  gameState.pickableCards = [...gameState.pendingPickableCards];
+  gameState.pickableOwnerId = finishedPlayerIndex;
+  gameState.pendingPickableCards = [];
+  gameState.isFirstTurnOfRound = false;
+
+  gameState.movePhase = 1;
+  gameState.selectedCardIds.clear();
+  gameState.currentPlayerIndex = (gameState.currentPlayerIndex + 1) % gameState.players.length;
+  renderAll();
+
+  const nextPlayer = gameState.players[gameState.currentPlayerIndex];
+  if (nextPlayer.isHuman) {
+    setTurnBanner(`輪到你了！第一動：選擇牌型出牌${nextPlayer.hand.length <= 3 ? ' 或 喊出攤牌' : ''}`, 'action');
+  } else {
+    setTurnBanner(`輪到 ${nextPlayer.name} 思考中...`, 'info');
+    scheduleAITurn();
+  }
+}
+
+// --- Showdown & Exact Scoring Logic ---
+// ... existing code ... -->
+function handlePickDiscardClick() {
+  const humanIdx = 0;
+  if (gameState.currentPlayerIndex !== humanIdx || gameState.movePhase !== 2) return;
+  if (gameState.pickableCards.length === 0) {
+    showToast('目前沒有可撿取的別家棄牌或起始牌！', 'warn');
+    return;
+  }
+  if (gameState.pickableCards.length === 1) {
+    executePickDiscard(humanIdx, gameState.pickableCards[0].id);
+  } else {
+    openPickModal();
+  }
+}
+
+function handlePickableZoneTap() {
+  const humanIdx = 0;
+  if (gameState.currentPlayerIndex === humanIdx && gameState.movePhase === 2 && gameState.pickableCards.length > 0) {
+    handlePickDiscardClick();
+  }
+}
+
+function openPickModal() {
+  const modal = document.getElementById('pick-discard-modal');
+  const container = document.getElementById('pick-modal-cards');
+  container.innerHTML = gameState.pickableCards.map(card => {
+    return renderCardHTML(card, {
+      size: 'normal',
+      onClickAttr: `onclick="selectCardFromPickModal('${card.id}')"`
+    });
+  }).join('');
+  modal.classList.remove('hidden');
+}
+
+function closePickModal() {
+  document.getElementById('pick-discard-modal').classList.add('hidden');
+}
+
+function selectCardFromPickModal(cardId) {
+  closePickModal();
+  executePickDiscard(0, cardId);
+}
+
+// --- AI Opponent Intelligence ---
+// ... existing code ... -->
+function aiPerformMove2(aiIndex) {
+  const ai = gameState.players[aiIndex];
+  const baseEval = evaluateHandKeepScore(ai.hand);
+
+  let bestPickCard = null;
+  let bestPickGain = 0;
+
+  // AI strictly evaluates ONLY gameState.pickableCards (initial card on Turn 1, or previous player's discards)
+  for (const cand of gameState.pickableCards) {
+    const newEval = evaluateHandKeepScore([...ai.hand, cand]);
+    const gain = baseEval - newEval; // Positive means hand improves
+    if (gain > bestPickGain) {
+      bestPickGain = gain;
+      bestPickCard = cand;
+    }
+  }
+
+  // Pick from other player's discard / initial card if it noticeably improves hand or reduces points
+  if (bestPickCard && (bestPickGain >= 3 || getCardPoints(bestPickCard) <= 2)) {
+    executePickDiscard(aiIndex, bestPickCard.id);
+  } else {
+    executeDrawFromDeck(aiIndex);
+  }
+}
+// ... existing code ... -->
+  // Render Pickable Discard Zone (Initial Turn 1 Card OR Previous Player's Discards)
+  const pickableDisplay = document.getElementById('pickable-cards-display');
+  const pickableLabel = document.getElementById('pickable-zone-label');
+  const isHumanMove2 = isHumanTurn && gameState.movePhase === 2;
+
+  if (gameState.pickableCards.length === 0) {
+    pickableDisplay.innerHTML = `<span class="text-[11px] text-white/30 font-bold">空</span>`;
+    pickableDisplay.className = 'min-w-[66px] sm:min-w-[78px] h-[88px] sm:h-[104px] rounded-xl border-2 border-dashed border-white/20 bg-black/25 flex items-center justify-center p-1 transition-all';
+    pickableLabel.textContent = '無可撿棄牌';
+    pickableLabel.className = 'text-[10px] font-bold text-white/40 mt-1 text-center max-w-[110px] truncate';
+  } else {
+    const overlapClass = gameState.pickableCards.length > 1 ? '-ml-5 first:ml-0' : '';
+    pickableDisplay.innerHTML = `<div class="flex items-center justify-center">${gameState.pickableCards.map(c =>
+      `<div class="${overlapClass}">${renderCardHTML(c, { size: 'small' })}</div>`
+    ).join('')}</div>`;
+
+    if (isHumanMove2) {
+      pickableDisplay.className = 'min-w-[66px] sm:min-w-[78px] h-[88px] sm:h-[104px] rounded-xl border-2 border-amber-400 bg-amber-500/15 flex items-center justify-center p-1 pulse-glow transition-all';
+      pickableLabel.textContent = gameState.pickableOwnerId === -1 ? '👆 點擊撿起始牌' : '👆 點擊撿上家棄牌';
+      pickableLabel.className = 'text-[10px] font-black text-amber-300 mt-1 text-center max-w-[115px] truncate';
+    } else {
+      pickableDisplay.className = 'min-w-[66px] sm:min-w-[78px] h-[88px] sm:h-[104px] rounded-xl border border-white/25 bg-black/25 flex items-center justify-center p-1 transition-all';
+      pickableLabel.textContent = gameState.pickableOwnerId === -1
+        ? '起始翻開牌'
+        : `${gameState.players[gameState.pickableOwnerId].name}棄牌`;
+      pickableLabel.className = 'text-[10px] font-bold text-emerald-200/80 mt-1 text-center max-w-[115px] truncate';
+    }
+  }
+
+  // Render Current Player's Move 1 Pending Discards (shown separately, NOT pickable during their own Move 2)
+  const pendingWrapper = document.getElementById('pending-discard-wrapper');
+  const pendingDisplay = document.getElementById('pending-discard-display');
+  if (gameState.pendingPickableCards.length > 0) {
+    pendingWrapper.classList.remove('hidden');
+    pendingWrapper.classList.add('flex');
+    const overlapClass = gameState.pendingPickableCards.length > 1 ? '-ml-5 first:ml-0' : '';
+    pendingDisplay.innerHTML = `<div class="flex items-center justify-center">${gameState.pendingPickableCards.map(c =>
+      `<div class="${overlapClass}">${renderCardHTML(c, { size: 'small' })}</div>`
+    ).join('')}</div>`;
+  } else {
+    pendingWrapper.classList.add('hidden');
+    pendingWrapper.classList.remove('flex');
+  }
+
+  // Render Human Player Hand
+// ... existing code ... -->
+  } else {
+    // Move 2: Draw from Deck OR Pick from Previous Player's Discard / Initial Card
+    move1Controls.classList.add('hidden');
+    move2Controls.classList.remove('hidden');
+    move2Controls.classList.add('grid');
+
+    const btnPick = document.getElementById('btn-pick-discard');
+    const pickSubtext = document.getElementById('pick-discard-subtext');
+    if (gameState.pickableCards.length === 0) {
+      btnPick.disabled = true;
+      pickSubtext.textContent = '無可撿別家棄牌';
+    } else {
+      btnPick.disabled = false;
+      const sourceText = gameState.pickableOwnerId === -1 ? '起始翻開牌' : '上家棄牌';
+      pickSubtext.textContent = gameState.pickableCards.length === 1
+        ? `${sourceText}: ${formatCardShort(gameState.pickableCards[0])}`
+        : `從 ${gameState.pickableCards.length} 張${sourceText}選 1 張`;
+    }
+  }
+}
+
+function showToast(msg, type = 'warn') {
+// ... existing code ... -->
