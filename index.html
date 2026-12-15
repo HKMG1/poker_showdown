@@ -1163,7 +1163,7 @@
             </div>
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-1">${cardsMini}</div>
-              <span class="text-xs text-amber-200 font-black">${item.handPoints}點 · ${item.formulaTag}</span>
+              <span class="text-xs text-amber-200 font-black">${item.handPoints}點</span>
             </div>
           </div>
         `;
@@ -1289,6 +1289,7 @@
 
       const n = hand.length;
       const maxMask = 1 << Math.min(n, 10);
+      const anyoneCanShowdown = state.players.some(p => p.hand.length <= 3);
 
       for (let mask = 1; mask < maxMask; mask++) {
         const subset = [];
@@ -1304,19 +1305,27 @@
         const aceCount = subset.filter(c => !c.isJoker && c.rank === 1).length;
         const ptsSum = getHandTotalPoints(subset);
 
-        // Heavily penalize discarding Aces or Jokers unless it sets up an immediate showdown (<= 3 cards left)
-        let penalty = 0;
-        if (remainingCount > 3) {
-          penalty += jokerCount * 500;
-          penalty += aceCount * 180;
+        let jokerAdjust = 0;
+        if (anyoneCanShowdown) {
+          // Someone can already showdown (<= 3 cards): urgently dump 20-pt Jokers!
+          jokerAdjust = jokerCount * 600;
+        } else if (remainingCount > 3) {
+          // Nobody can showdown yet: keep Jokers for combos
+          jokerAdjust = -jokerCount * 500;
         } else {
-          // Even when setting up showdown, still slightly protect Aces (1 pt) over high cards
-          penalty += jokerCount * 40;
-          penalty += aceCount * 60;
+          // Setting up our own <= 3 card showdown
+          jokerAdjust = -jokerCount * 40;
+        }
+
+        let acePenalty = 0;
+        if (remainingCount > 3) {
+          acePenalty = aceCount * 180;
+        } else {
+          acePenalty = aceCount * 60;
         }
 
         // Prefer multi-card combos and dumping high-point cards (10, J, Q, K)
-        const utility = subset.length * 30 + ptsSum * 2 - penalty;
+        const utility = subset.length * 30 + ptsSum * 2 + jokerAdjust - acePenalty;
         if (utility > bestUtility) {
           bestUtility = utility;
           bestCombo = subset;
@@ -1325,10 +1334,10 @@
 
       if (bestCombo) return bestCombo;
 
-      // Fallback: discard highest non-Joker, non-Ace card
+      // Fallback: if someone can showdown, dump Joker first; otherwise keep Joker & Ace
       const sorted = [...hand].sort((a, b) => {
-        const scoreA = a.isJoker ? -100 : (a.rank === 1 ? -50 : getCardPoints(a));
-        const scoreB = b.isJoker ? -100 : (b.rank === 1 ? -50 : getCardPoints(b));
+        const scoreA = a.isJoker ? (anyoneCanShowdown ? 1000 : -100) : (a.rank === 1 ? -50 : getCardPoints(a));
+        const scoreB = b.isJoker ? (anyoneCanShowdown ? 1000 : -100) : (b.rank === 1 ? -50 : getCardPoints(b));
         return scoreB - scoreA;
       });
       return [sorted[0]];
@@ -1462,15 +1471,15 @@
                 <span class="text-lg">${opp.avatar}</span>
                 <span class="text-sm font-black text-white truncate">${opp.name}</span>
               </div>
-              <span class="text-xs font-black px-2 py-0.5 rounded-lg bg-white/10 text-amber-300 shrink-0">${opp.score}分</span>
-            </div>
-            <div class="flex items-center justify-between gap-1.5">
-              <div class="flex items-center -space-x-2 overflow-visible py-1 pl-0.5">${cardsHTML || '<span class="text-xs text-white/40 font-black">0張</span>'}</div>
-              <div class="px-2 py-1 rounded-xl border font-black shrink-0 flex items-baseline gap-0.5 shadow ${canShowdownAlert ? 'bg-rose-500/30 border-rose-400 text-rose-200' : 'bg-emerald-500/25 border-emerald-400/40 text-emerald-200'}">
-                <span class="text-lg sm:text-xl leading-none text-white">${opp.hand.length}</span>
-                <span class="text-xs leading-none">張</span>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <div class="px-2 py-0.5 rounded-lg border font-black flex items-baseline gap-0.5 shadow ${canShowdownAlert ? 'bg-rose-500/30 border-rose-400 text-rose-200' : 'bg-emerald-500/25 border-emerald-400/40 text-emerald-200'}">
+                  <span class="text-base sm:text-lg leading-none text-white">${opp.hand.length}</span>
+                  <span class="text-xs leading-none">張</span>
+                </div>
+                <span class="text-xs font-black px-2 py-1 rounded-lg bg-white/10 text-amber-300">${opp.score}分</span>
               </div>
             </div>
+            <div class="flex items-center -space-x-2 overflow-visible py-1 pl-0.5 min-h-[54px]">${cardsHTML || '<span class="text-xs text-white/40 font-black">0張</span>'}</div>
           </div>
         `;
       }).join('');
@@ -1514,22 +1523,42 @@
 
       const pickableZone = document.getElementById('pickable-zone');
       if (state.pickableCards.length > 0) {
-        pickableZone.innerHTML = state.pickableCards.map(c => renderCardHTML(c, {
-          size: 'table',
-          glow: isHumanMove2,
-          showTapHint: isHumanMove2,
-          onClick: isHumanMove2 ? `onclick="handlePickDiscardCard('${c.id}')"` : ''
-        })).join('');
+        const overlapCls = state.pickableCards.length >= 4
+          ? '-space-x-9'
+          : state.pickableCards.length >= 2
+            ? '-space-x-4'
+            : '';
+        pickableZone.className = `min-w-[74px] h-[104px] sm:h-28 px-2 rounded-2xl bg-black/35 border-2 border-dashed border-amber-400/45 flex items-center justify-center ${overlapCls}`;
+        pickableZone.innerHTML = state.pickableCards.map((c, idx) => {
+          const html = renderCardHTML(c, {
+            size: 'table',
+            glow: isHumanMove2,
+            showTapHint: isHumanMove2 && idx === state.pickableCards.length - 1,
+            onClick: isHumanMove2 ? `onclick="handlePickDiscardCard('${c.id}')"` : ''
+          });
+          return html.replace('<div ', `<div style="z-index: ${idx + 1};" `);
+        }).join('');
       } else {
+        pickableZone.className = 'min-w-[74px] h-[104px] sm:h-28 px-2 rounded-2xl bg-black/35 border-2 border-dashed border-amber-400/45 flex items-center justify-center';
         pickableZone.innerHTML = `<span class="text-base text-white/30 font-black">—</span>`;
       }
 
       const pendingZone = document.getElementById('pending-zone');
       if (state.pendingPickableCards.length > 0) {
-        pendingZone.innerHTML = state.pendingPickableCards.map(c => renderCardHTML(c, {
-          size: 'table'
-        })).join('');
+        const pendingOverlapCls = state.pendingPickableCards.length >= 4
+          ? '-space-x-9'
+          : state.pendingPickableCards.length >= 2
+            ? '-space-x-4'
+            : '';
+        pendingZone.className = `min-w-[74px] h-[104px] sm:h-28 px-2 rounded-2xl bg-black/25 border border-white/10 flex items-center justify-center opacity-85 ${pendingOverlapCls}`;
+        pendingZone.innerHTML = state.pendingPickableCards.map((c, idx) => {
+          const html = renderCardHTML(c, {
+            size: 'table'
+          });
+          return html.replace('<div ', `<div style="z-index: ${idx + 1};" `);
+        }).join('');
       } else {
+        pendingZone.className = 'min-w-[74px] h-[104px] sm:h-28 px-2 rounded-2xl bg-black/25 border border-white/10 flex items-center justify-center opacity-85';
         pendingZone.innerHTML = `<span class="text-base text-white/25 font-black">—</span>`;
       }
 
@@ -1544,12 +1573,22 @@
 
       const humanPanel = document.getElementById('human-panel');
       const humanBadge = document.getElementById('human-turn-badge');
-      if (state.currentPlayerIndex === 0) {
+      const humanCanShowdown = state.currentPlayerIndex === 0 && state.turnPhase === 'MOVE1' && human.hand.length <= 3;
+
+      if (humanCanShowdown) {
+        humanPanel.classList.remove('border-amber-400/70', 'bg-amber-950/30', 'border-white/15', 'bg-black/45');
+        humanPanel.classList.add('border-rose-500', 'bg-rose-950/35', 'shadow-[0_-4px_24px_rgba(244,63,94,0.35)]');
+        humanBadge.textContent = '⚡ 可攤牌！';
+        humanBadge.className = 'px-2.5 py-0.5 rounded-full bg-rose-500 text-white text-xs font-black shrink-0 animate-pulse';
+      } else if (state.currentPlayerIndex === 0) {
+        humanPanel.classList.remove('border-rose-500', 'bg-rose-950/35', 'shadow-[0_-4px_24px_rgba(244,63,94,0.35)]', 'border-white/15', 'bg-black/45');
         humanPanel.classList.add('border-amber-400/70', 'bg-amber-950/30');
-        humanBadge.classList.remove('hidden');
+        humanBadge.textContent = '你的回合';
+        humanBadge.className = 'px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 text-xs font-black shrink-0';
       } else {
-        humanPanel.classList.remove('border-amber-400/70', 'bg-amber-950/30');
-        humanBadge.classList.add('hidden');
+        humanPanel.classList.remove('border-amber-400/70', 'bg-amber-950/30', 'border-rose-500', 'bg-rose-950/35', 'shadow-[0_-4px_24px_rgba(244,63,94,0.35)]');
+        humanPanel.classList.add('border-white/15', 'bg-black/45');
+        humanBadge.className = 'hidden';
       }
 
       const handContainer = document.getElementById('human-hand-container');
