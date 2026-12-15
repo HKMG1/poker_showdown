@@ -12,6 +12,30 @@
       box-sizing: border-box;
       -webkit-tap-highlight-color: transparent;
       user-select: none;
+      touch-action: manipulation;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      touch-action: none;
+      font-family: 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: radial-gradient(circle at 50% 30%, #115e3b 0%, #05321e 65%, #021a0f 100%);
+      color: #ffffff;
+    }
+
+    .app-shell {
+      width: 100%;
+      height: 100dvh;
+      padding-top: env(safe-area-inset-top, 0px);
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      touch-action: manipulation;
     }
 
     html, body {
@@ -92,6 +116,24 @@
     .modal-scroll::-webkit-scrollbar-thumb {
       background: rgba(255, 255, 255, 0.25);
       border-radius: 4px;
+    }
+    .modal-scroll {
+      touch-action: pan-y;
+    }
+
+    .opp-showdown-alert {
+      animation: oppAlertPulse 1.3s infinite ease-in-out;
+    }
+
+    @keyframes oppAlertPulse {
+      0%, 100% {
+        border-color: #f43f5e;
+        box-shadow: 0 0 0 2px rgba(244, 63, 94, 0.45), 0 0 14px rgba(244, 63, 94, 0.45);
+      }
+      50% {
+        border-color: #fda4af;
+        box-shadow: 0 0 0 4px rgba(244, 63, 94, 0.85), 0 0 22px rgba(244, 63, 94, 0.85);
+      }
     }
   </style>
 </head>
@@ -223,7 +265,7 @@
       </div>
 
       <!-- Human Hand Fan -->
-      <div id="human-hand-container" class="w-full h-36 sm:h-40 flex items-end justify-center pt-5 pb-1 px-2 overflow-visible">
+      <div id="human-hand-container" class="w-full min-h-[126px] sm:min-h-[136px] flex flex-wrap items-end justify-center gap-1.5 pt-4 pb-1 px-1 overflow-visible">
         <!-- Cards rendered dynamically -->
       </div>
 
@@ -400,20 +442,40 @@
       return false;
     };
 
-    // --- Web Audio API Synthesizer ---
-    let audioCtx = null;
-    let soundEnabled = true;
+    // Block pinch-zoom and double-tap zoom gestures on mobile browsers
+    document.addEventListener('gesturestart', e => e.preventDefault(), { passive: false });
+    document.addEventListener('gesturechange', e => e.preventDefault(), { passive: false });
+    document.addEventListener('gestureend', e => e.preventDefault(), { passive: false });
+    document.addEventListener('touchmove', e => {
+      if (e.touches && e.touches.length > 1) e.preventDefault();
+    }, { passive: false });
+    let lastTouchEndTime = 0;
+    document.addEventListener('touchend', e => {
+      const now = Date.now();
+      if (now - lastTouchEndTime <= 300) {
+        e.preventDefault();
+      }
+      lastTouchEndTime = now;
+    }, { passive: false });
 
-    function playTone(freq, type = 'sine', duration = 0.08, gainVal = 0.12) {
+    // --- Web Audio API Sound Effects ---
+    let soundEnabled = true;
+    let audioCtx = null;
+
+    function playTone(freq, type = 'sine', duration = 0.08, vol = 0.12) {
       if (!soundEnabled) return;
       try {
-        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (!audioCtx) {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          if (AudioContextClass) audioCtx = new AudioContextClass();
+        }
+        if (!audioCtx) return;
         if (audioCtx.state === 'suspended') audioCtx.resume();
         const osc = audioCtx.createOscillator();
         const gain = audioCtx.createGain();
         osc.type = type;
         osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
-        gain.gain.setValueAtTime(gainVal, audioCtx.currentTime);
+        gain.gain.setValueAtTime(vol, audioCtx.currentTime);
         gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
         osc.connect(gain);
         gain.connect(audioCtx.destination);
@@ -1120,10 +1182,9 @@
         item.player.score += item.addedPoints;
       }
 
-      // Next round starts with the player who gained the MOST points this showdown
-      const maxAdded = Math.max(...sorted.map(r => r.addedPoints));
-      const topGainers = sorted.filter(r => r.addedPoints === maxAdded);
-      const chosenStarter = topGainers[Math.floor(Math.random() * topGainers.length)];
+      // Next round starts with last place (or randomly among joint last-place players)
+      const lastPlaceGroup = sorted.filter(r => r.rank === maxRank);
+      const chosenStarter = lastPlaceGroup[Math.floor(Math.random() * lastPlaceGroup.length)];
       state.nextRoundStarterIndex = chosenStarter.playerIndex;
 
       renderAll();
@@ -1139,9 +1200,13 @@
         const isCaller = item.player.id === caller.id;
         const isNextStarter = item.player.id === nextStarter.id;
 
-        // Sort player's revealed hand in ascending rank order (A=1 .. K=13, Jokers last)
-        const sortedHand = [...item.player.hand];
-        sortHand(sortedHand);
+        // Sort player's revealed hand in ascending point/rank order (A=1 .. K=13, Jokers=20 last)
+        const sortedHand = [...item.player.hand].sort((a, b) => {
+          const ptsDiff = getCardPoints(a) - getCardPoints(b);
+          if (ptsDiff !== 0) return ptsDiff;
+          if (a.rank !== b.rank) return a.rank - b.rank;
+          return a.suit.localeCompare(b.suit);
+        });
 
         const cardsMini = sortedHand.length > 0
           ? sortedHand.map(c => renderCardHTML(c, { size: 'mini' })).join('')
@@ -1308,13 +1373,10 @@
         let jokerAdjust = 0;
         if (anyoneCanShowdown) {
           // Someone can already showdown (<= 3 cards): urgently dump 20-pt Jokers!
-          jokerAdjust = jokerCount * 600;
-        } else if (remainingCount > 3) {
-          // Nobody can showdown yet: keep Jokers for combos
-          jokerAdjust = -jokerCount * 500;
+          jokerAdjust = jokerCount * 1200;
         } else {
-          // Setting up our own <= 3 card showdown
-          jokerAdjust = -jokerCount * 40;
+          // Nobody can showdown yet: keep Jokers as much as possible
+          jokerAdjust = -jokerCount * 1200;
         }
 
         let acePenalty = 0;
@@ -1336,8 +1398,8 @@
 
       // Fallback: if someone can showdown, dump Joker first; otherwise keep Joker & Ace
       const sorted = [...hand].sort((a, b) => {
-        const scoreA = a.isJoker ? (anyoneCanShowdown ? 1000 : -100) : (a.rank === 1 ? -50 : getCardPoints(a));
-        const scoreB = b.isJoker ? (anyoneCanShowdown ? 1000 : -100) : (b.rank === 1 ? -50 : getCardPoints(b));
+        const scoreA = a.isJoker ? (anyoneCanShowdown ? 2000 : -2000) : (a.rank === 1 ? -50 : getCardPoints(a));
+        const scoreB = b.isJoker ? (anyoneCanShowdown ? 2000 : -2000) : (b.rank === 1 ? -50 : getCardPoints(b));
         return scoreB - scoreA;
       });
       return [sorted[0]];
@@ -1464,12 +1526,17 @@
           });
         }).join('');
 
+        const podClasses = canShowdownAlert
+          ? `opp-showdown-alert border-rose-500 ${isTurn ? 'bg-rose-950/50 scale-[1.02]' : 'bg-rose-950/30'}`
+          : (isTurn ? 'bg-amber-400/25 border-amber-400 shadow-lg scale-[1.02]' : 'bg-black/35 border-white/10');
+
         return `
-          <div class="rounded-2xl p-2 border-2 transition-all ${isTurn ? 'bg-amber-400/25 border-amber-400 shadow-lg scale-[1.02]' : 'bg-black/35 border-white/10'}">
+          <div class="rounded-2xl p-2 border-2 transition-all ${podClasses}">
             <div class="flex items-center justify-between mb-1.5 gap-1">
               <div class="flex items-center gap-1 min-w-0">
                 <span class="text-lg">${opp.avatar}</span>
                 <span class="text-sm font-black text-white truncate">${opp.name}</span>
+                ${canShowdownAlert ? '<span class="px-1.5 py-0.5 rounded bg-rose-500 text-white text-[10px] font-black shrink-0">⚡可攤</span>' : ''}
               </div>
               <div class="flex items-center gap-1.5 shrink-0">
                 <div class="px-2 py-0.5 rounded-lg border font-black flex items-baseline gap-0.5 shadow ${canShowdownAlert ? 'bg-rose-500/30 border-rose-400 text-rose-200' : 'bg-emerald-500/25 border-emerald-400/40 text-emerald-200'}">
@@ -1593,31 +1660,22 @@
 
       const handContainer = document.getElementById('human-hand-container');
       const cardCount = human.hand.length;
-      const containerWidth = Math.min(window.innerWidth - 24, 480);
-      const cardWidth = window.innerWidth >= 640 ? 80 : 70;
 
       if (cardCount === 0) {
         handContainer.innerHTML = `<div class="text-sm text-emerald-300 font-black py-4">0 張手牌</div>`;
       } else {
-        let overlap = 0;
-        if (cardCount > 1) {
-          const idealStep = cardWidth * 0.72;
-          const maxStep = (containerWidth - cardWidth) / (cardCount - 1);
-          const step = Math.max(24, Math.min(idealStep, maxStep));
-          overlap = Math.round(step - cardWidth);
-        }
-
+        // Keep every card clearly separated without horizontal overlap so tapping is effortless
+        const compactSize = cardCount >= 6 ? 'table' : 'normal';
         handContainer.innerHTML = human.hand.map((card, i) => {
           const isSelected = state.selectedIds.has(card.id);
-          const marginStyle = i === 0 ? '' : `margin-left: ${overlap}px;`;
           const zIndexStyle = `z-index: ${isSelected ? 30 : i + 1};`;
           const html = renderCardHTML(card, {
-            size: 'normal',
+            size: compactSize,
             selected: isSelected,
             showRevealedBadge: settings.revealPickedCard && Boolean(card.revealed),
             onClick: `onclick="toggleCardSelection('${card.id}')"`
           });
-          return html.replace('<div ', `<div style="${marginStyle}${zIndexStyle}" `);
+          return html.replace('<div ', `<div style="${zIndexStyle}" `);
         }).join('');
       }
 
