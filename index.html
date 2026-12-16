@@ -1465,6 +1465,16 @@
           ? sortedHand.map(c => renderCardHTML(c, { size: 'mini' })).join('')
           : '<span class="text-xs text-emerald-300 font-black">0 張</span>';
 
+        const hasJoker = item.player.hand.some(c => c.isJoker);
+        let addedColorClass = 'text-emerald-400';
+        if (hasJoker || item.addedPoints >= 51) {
+          addedColorClass = 'text-red-700';
+        } else if (item.addedPoints >= 31) {
+          addedColorClass = 'text-rose-400';
+        } else if (item.addedPoints >= 16) {
+          addedColorClass = 'text-amber-300';
+        }
+
         return `
           <div class="p-3 rounded-xl border-2 ${isCaller ? (callerSuccess ? 'border-emerald-400 bg-emerald-400/10' : 'border-rose-400 bg-rose-500/10') : 'border-white/10 bg-white/5'}">
             <div class="flex items-center justify-between mb-2">
@@ -1476,13 +1486,13 @@
                 ${isNextStarter && state.round < settings.maxRounds ? '<span class="px-1.5 py-0.5 rounded bg-sky-500/30 text-sky-200 text-xs font-black">下局先攻</span>' : ''}
               </div>
               <div class="text-right shrink-0">
-                <span class="text-base font-black ${item.addedPoints === 0 ? 'text-emerald-400' : 'text-rose-400'}">+${item.addedPoints}</span>
+                <span class="text-base font-black ${addedColorClass}">+${item.addedPoints}</span>
                 <span class="block text-xs font-black text-white/70">總分 ${item.player.score}</span>
               </div>
             </div>
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-1">${cardsMini}</div>
-              <span class="text-xs text-amber-200 font-black">${item.handPoints}點 (牌名次#${item.rank})</span>
+              <span class="text-xs text-amber-200 font-black">${item.handPoints}點</span>
             </div>
           </div>
         `;
@@ -1894,9 +1904,11 @@
       if (state.pendingPickableCards.length > 0) {
         const pendingOverlapCls = state.pendingPickableCards.length >= 2 ? '-space-x-8 sm:-space-x-9' : '';
         pendingZone.className = `min-w-[74px] h-[104px] sm:h-28 px-1.5 rounded-2xl bg-black/25 border border-white/10 flex items-center justify-center opacity-90 ${pendingOverlapCls}`;
+        const lastIdx = state.pendingPickableCards.length - 1;
         pendingZone.innerHTML = state.pendingPickableCards.map((c, idx) => {
+          const isTopCard = idx === lastIdx;
           const html = renderCardHTML(c, {
-            size: 'pending-stack'
+            size: isTopCard ? 'table-sm' : 'pending-stack'
           });
           return html.replace('<div ', `<div style="z-index: ${idx + 1};" `);
         }).join('');
