@@ -100,11 +100,6 @@
       touch-action: pan-y;
     }
 
-    #human-hand-container,
-    #human-hand-container [data-hand-card-id] {
-      touch-action: none !important;
-    }
-
     .opp-showdown-alert {
       animation: oppAlertPulse 1.3s infinite ease-in-out;
     }
@@ -123,6 +118,33 @@
 </head>
 <body>
   <div id="debug-error-banner" class="hidden fixed top-0 inset-x-0 z-[999] bg-rose-700 text-white text-sm px-3 py-2 font-black shadow-lg"></div>
+
+  <!-- Start Menu Overlay -->
+  <div id="start-menu-modal" class="fixed inset-0 z-50 bg-gradient-to-b from-emerald-950/95 via-slate-950/95 to-black/95 backdrop-blur-md flex flex-col items-center justify-center p-5">
+    <div class="w-full max-w-sm flex flex-col items-center text-center space-y-6">
+      <div class="w-20 h-20 rounded-3xl bg-amber-400/20 border-2 border-amber-400/50 flex items-center justify-center shadow-2xl">
+        <svg class="w-12 h-12 text-amber-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <rect x="4" y="3" width="11" height="16" rx="2" fill="rgba(251,191,36,0.25)"/>
+          <path d="M15 7h3a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-1"/>
+          <path d="M9.5 9l1.5 2-1.5 2-1.5-2z" fill="currentColor"/>
+        </svg>
+      </div>
+      <div>
+        <h1 class="text-3xl font-black text-amber-300 tracking-wider">攤牌對決</h1>
+      </div>
+      <div class="w-full space-y-3 pt-2">
+        <button onclick="startNewMatchFromMenu()" class="w-full min-h-[56px] rounded-2xl bg-amber-400 hover:bg-amber-300 active:scale-[0.98] text-slate-950 font-black text-lg shadow-xl transition-transform">
+          開始遊戲
+        </button>
+        <button id="btn-menu-continue" onclick="continueSavedGame()" class="hidden w-full min-h-[54px] rounded-2xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.98] text-slate-950 font-black text-lg shadow-lg transition-transform">
+          繼續遊戲
+        </button>
+        <button onclick="openSettings()" class="w-full min-h-[54px] rounded-2xl bg-white/10 hover:bg-white/20 active:scale-[0.98] border border-white/15 text-white font-black text-lg shadow transition-transform">
+          ⚙️ 設定
+        </button>
+      </div>
+    </div>
+  </div>
 
   <div class="app-shell max-w-lg mx-auto relative">
     <!-- Top Compact Icon Header -->
@@ -296,10 +318,9 @@
         <!-- Player Count -->
         <div>
           <label class="block text-sm font-black text-emerald-200 mb-1.5">👥 人數</label>
-          <div class="grid grid-cols-3 gap-2">
+          <div class="grid grid-cols-2 gap-2">
             <button id="btn-players-2" onclick="setPlayerCount(2)" class="min-h-[48px] rounded-xl font-black text-base border transition-all">2 人</button>
             <button id="btn-players-3" onclick="setPlayerCount(3)" class="min-h-[48px] rounded-xl font-black text-base border transition-all">3 人</button>
-            <button id="btn-players-4" onclick="setPlayerCount(4)" class="min-h-[48px] rounded-xl font-black text-base border transition-all">4 人</button>
           </div>
         </div>
 
@@ -336,8 +357,8 @@
         <!-- Handicap Starting Scores -->
         <div class="bg-white/5 p-3 rounded-xl border border-white/10">
           <div class="flex items-center justify-between mb-2">
-            <span class="text-sm font-black text-emerald-200">⚖️ 讓分（起始分）</span>
-            <button onclick="resetHandicaps()" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-black text-white">歸零</button>
+            <span class="text-sm font-black text-emerald-200">🎭 頭像、名稱與讓分</span>
+            <button onclick="resetHandicaps()" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-black text-white">讓分歸零</button>
           </div>
           <div id="handicap-list" class="space-y-2">
             <!-- Populated dynamically -->
@@ -376,7 +397,7 @@
           <div class="text-rose-300 font-black">3️⃣ 攤牌計分（低分勝）</div>
           <div>• 點數：A=1，J/Q/K=10，鬼牌=20（同分並列較大名次）。</div>
           <div>• 攤牌第 1 名：<strong>+0</strong>；非第 1 名：<strong>max(3N, 10+2L)</strong>；墊底：<strong>max(6N, 10+2L)</strong>。</div>
-          <div>• 其他人：<strong>+N</strong>（最後一名 <strong>+2N</strong>）。下回合由最後一名（並列則隨機）先攻。</div>
+          <div>• 其他人：<strong>+N</strong>（最後一名 <strong>+2N</strong>）。下回合由本局加分最多者（並列則隨機）先攻。</div>
         </div>
       </div>
       <div class="p-3 border-t border-white/10 bg-slate-950/60">
@@ -414,8 +435,8 @@
         <!-- Populated dynamically -->
       </div>
       <div class="p-3 border-t border-white/10 bg-slate-950/70">
-        <button onclick="applySettingsAndRestart()" class="w-full min-h-[50px] rounded-xl bg-amber-400 hover:bg-amber-300 active:scale-[0.98] text-slate-950 font-black text-base shadow-lg">
-          再玩一局
+        <button onclick="returnToStartMenu()" class="w-full min-h-[50px] rounded-xl bg-amber-400 hover:bg-amber-300 active:scale-[0.98] text-slate-950 font-black text-base shadow-lg">
+          返回主選單
         </button>
       </div>
     </div>
@@ -500,6 +521,8 @@
     }
 
     // --- Game Constants ---
+    const AVATAR_CHOICES = ['😎', '🦊', '🐱', '🐼', '🐶', '🦁', '🐸', '🐵', '🐯', '🐰', '🐨', '🦄', '🤖', '👻', '🐲', '🐧'];
+
     const PLAYER_PRESETS = [
       { id: 0, name: '你', avatar: '😎', isHuman: true },
       { id: 1, name: '阿明', avatar: '🦊', isHuman: false },
@@ -521,7 +544,9 @@
       jokerCount: 2,
       maxRounds: 30,
       revealPickedCard: true,
-      handicaps: [0, 0, 0, 0]
+      handicaps: [0, 0, 0, 0],
+      customNames: ['你', '阿明', '小美', '大華'],
+      customAvatars: ['😎', '🦊', '🐱', '🐼']
     };
 
     // Match & Round State
@@ -540,9 +565,116 @@
       historyLogs: [],
       roundScoreHistory: [],
       historyTab: 'actions',
+      hasActiveGame: false,
       aiTimer: null,
       toastTimer: null
     };
+
+    const SAVE_KEY = 'showdown_card_game_save_v1';
+
+    function saveGameProgress() {
+      try {
+        if (!state.hasActiveGame || state.players.length === 0) return;
+        const payload = {
+          settings: { ...settings },
+          round: state.round,
+          players: state.players,
+          drawPile: state.drawPile,
+          discardPile: state.discardPile,
+          pickableCards: state.pickableCards,
+          pickableOwnerId: state.pickableOwnerId,
+          pendingPickableCards: state.pendingPickableCards,
+          currentPlayerIndex: state.currentPlayerIndex,
+          nextRoundStarterIndex: state.nextRoundStarterIndex,
+          turnPhase: state.turnPhase,
+          historyLogs: state.historyLogs,
+          roundScoreHistory: state.roundScoreHistory
+        };
+        localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
+        updateContinueButtonVisibility();
+      } catch (e) {}
+    }
+
+    function clearSavedGame() {
+      try {
+        localStorage.removeItem(SAVE_KEY);
+      } catch (e) {}
+      state.hasActiveGame = false;
+      updateContinueButtonVisibility();
+    }
+
+    function updateContinueButtonVisibility() {
+      const btn = document.getElementById('btn-menu-continue');
+      if (!btn) return;
+      let hasSave = state.hasActiveGame;
+      if (!hasSave) {
+        try {
+          hasSave = Boolean(localStorage.getItem(SAVE_KEY));
+        } catch (e) {}
+      }
+      if (hasSave) {
+        btn.classList.remove('hidden');
+      } else {
+        btn.classList.add('hidden');
+      }
+    }
+
+    function openStartMenu() {
+      if (state.aiTimer) clearTimeout(state.aiTimer);
+      updateContinueButtonVisibility();
+      document.getElementById('start-menu-modal').classList.remove('hidden');
+    }
+
+    function startNewMatchFromMenu() {
+      playSound('tap');
+      document.getElementById('start-menu-modal').classList.add('hidden');
+      applySettingsAndRestart();
+    }
+
+    function continueSavedGame() {
+      playSound('tap');
+      try {
+        const raw = localStorage.getItem(SAVE_KEY);
+        if (!raw) return;
+        const data = JSON.parse(raw);
+        Object.assign(settings, data.settings || {});
+        if (!Array.isArray(settings.customNames)) settings.customNames = ['你', '阿明', '小美', '大華'];
+        if (!Array.isArray(settings.customAvatars)) settings.customAvatars = ['😎', '🦊', '🐱', '🐼'];
+        state.round = data.round || 1;
+        state.players = data.players || [];
+        state.drawPile = data.drawPile || [];
+        state.discardPile = data.discardPile || [];
+        state.pickableCards = data.pickableCards || [];
+        state.pickableOwnerId = data.pickableOwnerId ?? -1;
+        state.pendingPickableCards = data.pendingPickableCards || [];
+        state.currentPlayerIndex = data.currentPlayerIndex || 0;
+        state.nextRoundStarterIndex = data.nextRoundStarterIndex ?? null;
+        state.turnPhase = data.turnPhase || 'MOVE1';
+        state.selectedIds.clear();
+        state.historyLogs = data.historyLogs || [];
+        state.roundScoreHistory = data.roundScoreHistory || [];
+        state.hasActiveGame = true;
+
+        document.getElementById('start-menu-modal').classList.add('hidden');
+        document.getElementById('showdown-modal').classList.add('hidden');
+        document.getElementById('gameover-modal').classList.add('hidden');
+        renderAll();
+
+        const current = state.players[state.currentPlayerIndex];
+        if (current && !current.isHuman && state.turnPhase !== 'SHOWDOWN') {
+          scheduleAITurn();
+        }
+      } catch (e) {
+        startNewMatchFromMenu();
+      }
+    }
+
+    function returnToStartMenu() {
+      playSound('tap');
+      document.getElementById('gameover-modal').classList.add('hidden');
+      clearSavedGame();
+      openStartMenu();
+    }
 
     // --- Card Helpers ---
     function createDeck(jokerCount) {
@@ -921,8 +1053,35 @@
       renderHandicapList();
     }
 
+    function cyclePlayerAvatar(idx) {
+      playSound('tap');
+      const cur = settings.customAvatars[idx] || PLAYER_PRESETS[idx].avatar;
+      const pos = AVATAR_CHOICES.indexOf(cur);
+      const next = AVATAR_CHOICES[(pos + 1) % AVATAR_CHOICES.length];
+      settings.customAvatars[idx] = next;
+      if (state.players[idx]) {
+        state.players[idx].avatar = next;
+        renderAll();
+        saveGameProgress();
+      }
+      renderHandicapList();
+    }
+
+    function setPlayerCustomName(idx, val) {
+      const trimmed = (val || '').trim();
+      const finalName = trimmed || PLAYER_PRESETS[idx].name;
+      settings.customNames[idx] = finalName;
+      if (state.players[idx]) {
+        state.players[idx].name = finalName;
+        renderAll();
+        saveGameProgress();
+      }
+      renderHandicapList();
+    }
+
     function syncSettingsUI() {
-      [2, 3, 4].forEach(n => {
+      if (settings.playerCount > 3) settings.playerCount = 3;
+      [2, 3].forEach(n => {
         const btn = document.getElementById(`btn-players-${n}`);
         if (!btn) return;
         btn.className = n === settings.playerCount
@@ -963,18 +1122,20 @@
       list.innerHTML = '';
       for (let i = 0; i < settings.playerCount; i++) {
         const preset = PLAYER_PRESETS[i];
+        const avatar = settings.customAvatars[i] || preset.avatar;
+        const name = settings.customNames[i] || preset.name;
         const val = settings.handicaps[i] || 0;
         const row = document.createElement('div');
-        row.className = 'flex items-center justify-between bg-slate-950/60 border border-white/10 rounded-xl px-3 py-2';
+        row.className = 'flex items-center justify-between gap-2 bg-slate-950/60 border border-white/10 rounded-xl px-2.5 py-2';
         row.innerHTML = `
-          <div class="flex items-center gap-2">
-            <span class="text-lg">${preset.avatar}</span>
-            <span class="text-sm font-black text-white">${preset.name}</span>
+          <div class="flex items-center gap-1.5 min-w-0 flex-1">
+            <button type="button" onclick="cyclePlayerAvatar(${i})" title="點擊更換頭像" class="w-10 h-10 rounded-xl bg-white/10 hover:bg-white/20 active:scale-95 border border-white/15 text-xl flex items-center justify-center shrink-0">${avatar}</button>
+            <input type="text" maxlength="8" value="${name}" onchange="setPlayerCustomName(${i}, this.value)" class="w-full min-w-0 h-10 px-2.5 bg-black/60 border border-white/15 rounded-xl text-sm font-black text-white focus:border-amber-400 outline-none" />
           </div>
-          <div class="flex items-center gap-1.5">
-            <button onclick="adjHandicap(${i}, -5)" class="w-9 h-9 rounded-lg bg-white/10 hover:bg-white/20 text-white font-black text-sm">-5</button>
-            <input type="number" min="0" max="999" value="${val}" onchange="setHandicap(${i}, this.value)" class="w-16 h-9 text-center bg-black/60 border border-white/15 rounded-lg text-sm font-black text-amber-300" />
-            <button onclick="adjHandicap(${i}, 5)" class="w-9 h-9 rounded-lg bg-white/10 hover:bg-white/20 text-white font-black text-sm">+5</button>
+          <div class="flex items-center gap-1 shrink-0">
+            <button type="button" onclick="adjHandicap(${i}, -5)" class="w-8 h-9 rounded-lg bg-white/10 hover:bg-white/20 text-white font-black text-xs">-5</button>
+            <input type="number" min="0" max="999" value="${val}" onchange="setHandicap(${i}, this.value)" class="w-14 h-9 text-center bg-black/60 border border-white/15 rounded-lg text-sm font-black text-amber-300" />
+            <button type="button" onclick="adjHandicap(${i}, 5)" class="w-8 h-9 rounded-lg bg-white/10 hover:bg-white/20 text-white font-black text-xs">+5</button>
           </div>
         `;
         list.appendChild(row);
@@ -984,17 +1145,23 @@
     function applySettingsAndRestart() {
       if (state.aiTimer) clearTimeout(state.aiTimer);
       closeSettings();
+      document.getElementById('start-menu-modal').classList.add('hidden');
       document.getElementById('showdown-modal').classList.add('hidden');
       document.getElementById('gameover-modal').classList.add('hidden');
 
       state.round = 1;
       state.nextRoundStarterIndex = null;
       state.roundScoreHistory = [];
+      state.hasActiveGame = true;
       state.players = [];
       for (let i = 0; i < settings.playerCount; i++) {
         const startPts = settings.handicaps[i] || 0;
+        const avatar = settings.customAvatars[i] || PLAYER_PRESETS[i].avatar;
+        const name = settings.customNames[i] || PLAYER_PRESETS[i].name;
         state.players.push({
           ...PLAYER_PRESETS[i],
+          avatar,
+          name,
           score: startPts,
           handicap: startPts,
           hand: []
@@ -1033,7 +1200,7 @@
         recordHistory('INIT', null, [starterCard]);
       }
 
-      // Round 1: random player; Round 2+: last-place player (or random among joint last-place)
+      // Round 1: random player; Round 2+: player who gained the most points in the previous round
       if (state.round === 1 || state.nextRoundStarterIndex === null) {
         state.currentPlayerIndex = Math.floor(Math.random() * state.players.length);
       } else {
@@ -1041,6 +1208,7 @@
       }
 
       renderAll();
+      saveGameProgress();
 
       const starterPlayer = state.players[state.currentPlayerIndex];
       if (!starterPlayer.isHuman) {
@@ -1088,6 +1256,7 @@
       state.turnPhase = 'MOVE2';
 
       renderAll();
+      saveGameProgress();
     }
 
     function handleDrawPileTap() {
@@ -1152,6 +1321,7 @@
       state.selectedIds.clear();
 
       renderAll();
+      saveGameProgress();
 
       const nextPlayer = state.players[state.currentPlayerIndex];
       if (!nextPlayer.isHuman) {
@@ -1233,9 +1403,10 @@
         item.player.score += item.addedPoints;
       }
 
-      // Next round starts with last place (or randomly among joint last-place players)
-      const lastPlaceGroup = sorted.filter(r => r.rank === maxRank);
-      const chosenStarter = lastPlaceGroup[Math.floor(Math.random() * lastPlaceGroup.length)];
+      // Next round starts with the player who gained the MOST points on this round (randomly among ties)
+      const maxAddedPoints = Math.max(...sorted.map(r => r.addedPoints));
+      const highestGainers = sorted.filter(r => r.addedPoints === maxAddedPoints);
+      const chosenStarter = highestGainers[Math.floor(Math.random() * highestGainers.length)];
       state.nextRoundStarterIndex = chosenStarter.playerIndex;
 
       // Sort settlement list in ascending order of points added this round (and total score as tie-breaker)
@@ -1266,6 +1437,7 @@
       });
 
       renderAll();
+      saveGameProgress();
       showShowdownModal(caller, settlementSorted, chosenStarter.player, callerSuccess);
     }
 
@@ -1333,6 +1505,7 @@
     }
 
     function showGameOverModal() {
+      clearSavedGame();
       const ranked = [...state.players].sort((a, b) => a.score - b.score);
       const minScore = ranked[0].score;
       const winners = ranked.filter(p => p.score === minScore);
@@ -1488,11 +1661,13 @@
         ? 'w-7 h-7'
         : size === 'opp-revealed'
           ? 'w-9 h-9'
-          : size === 'table-sm'
-            ? 'w-10 h-10'
-            : size === 'table'
-              ? 'w-12 h-12'
-              : 'w-14 h-14 sm:w-16 sm:h-16';
+          : size === 'pending-stack'
+            ? 'w-9 h-9 sm:w-10 sm:h-10'
+            : size === 'table-sm'
+              ? 'w-10 h-10'
+              : size === 'table'
+                ? 'w-12 h-12'
+                : 'w-14 h-14 sm:w-16 sm:h-16';
 
       if (color === 'red') {
         return `
@@ -1534,11 +1709,13 @@
         ? 'w-9 h-12 text-xs rounded-lg'
         : size === 'opp-revealed'
           ? 'w-11 h-[62px] text-sm rounded-lg'
-          : size === 'table-sm'
-            ? 'w-[54px] h-[78px] sm:w-[60px] sm:h-[86px] text-sm rounded-xl'
-            : size === 'table'
-              ? 'w-[70px] h-[100px] sm:w-[76px] sm:h-[108px] text-base'
-              : 'w-[70px] h-[104px] sm:w-[80px] sm:h-[116px] text-base';
+          : size === 'pending-stack'
+            ? 'w-[56px] h-[82px] sm:w-[62px] sm:h-[90px] text-sm rounded-xl'
+            : size === 'table-sm'
+              ? 'w-[54px] h-[78px] sm:w-[60px] sm:h-[86px] text-sm rounded-xl'
+              : size === 'table'
+                ? 'w-[70px] h-[100px] sm:w-[76px] sm:h-[108px] text-base'
+                : 'w-[70px] h-[104px] sm:w-[80px] sm:h-[116px] text-base';
 
       if (faceDown) {
         return `<div class="${sizeClasses} card-back shrink-0"></div>`;
@@ -1553,6 +1730,16 @@
         : '';
 
       if (card.isJoker) {
+        if (size === 'pending-stack') {
+          return `
+            <div class="playing-card ${sizeClasses} ${colorClass} relative flex items-center justify-center p-1">
+              <div class="absolute top-1 left-1.5 flex flex-col items-center leading-none font-black">
+                <span class="text-xs sm:text-sm">🃏</span>
+              </div>
+              ${getJokerSVG(card.color, size)}
+            </div>
+          `;
+        }
         return `
           <div ${cardAttr} ${onClick} class="playing-card ${sizeClasses} ${selectedClass} ${revealedClass} ${glowClass} relative flex items-center justify-center p-1">
             ${showRevealedBadge ? '<span class="absolute -top-2.5 left-1/2 -translate-x-1/2 px-1.5 py-0.2 rounded-md bg-amber-400 text-slate-950 font-black text-[10px] shadow z-10">👁</span>' : ''}
@@ -1573,6 +1760,17 @@
             ${showRevealedBadge ? '<span class="absolute -top-2 right-0.5 px-1 rounded bg-amber-400 text-slate-950 font-black text-[9px] shadow z-10">👁</span>' : ''}
             <span class="absolute top-0.5 left-1.5 leading-none ${rankCls}">${rankStr}</span>
             <span class="${centerSuitCls} leading-none">${suitStr}</span>
+          </div>
+        `;
+      }
+
+      if (size === 'pending-stack') {
+        return `
+          <div class="playing-card ${sizeClasses} ${colorClass} relative p-1">
+            <div class="absolute top-1 left-1.5 flex flex-col items-center leading-none font-black">
+              <span class="text-sm sm:text-base">${rankStr}</span>
+              <span class="text-xs sm:text-sm">${suitStr}</span>
+            </div>
           </div>
         `;
       }
@@ -1623,7 +1821,6 @@
               <div class="flex items-center gap-1 min-w-0">
                 <span class="text-lg">${opp.avatar}</span>
                 <span class="text-sm font-black text-white truncate">${opp.name}</span>
-                ${canShowdownAlert ? '<span class="px-1.5 py-0.5 rounded bg-rose-500 text-white text-[10px] font-black shrink-0">⚡可攤</span>' : ''}
               </div>
               <div class="flex items-center gap-1.5 shrink-0">
                 <div class="px-2 py-0.5 rounded-lg border font-black flex items-baseline gap-0.5 shadow ${canShowdownAlert ? 'bg-rose-500/30 border-rose-400 text-rose-200' : 'bg-emerald-500/25 border-emerald-400/40 text-emerald-200'}">
@@ -1678,14 +1875,7 @@
       const pickableZone = document.getElementById('pickable-zone');
       if (state.pickableCards.length > 0) {
         const pickSize = state.pickableCards.length >= 3 ? 'table-sm' : 'table';
-        const overlapCls = state.pickableCards.length >= 4
-          ? '-space-x-7'
-          : state.pickableCards.length === 3
-            ? '-space-x-5'
-            : state.pickableCards.length === 2
-              ? '-space-x-3'
-              : '';
-        pickableZone.className = `min-w-[74px] h-[104px] sm:h-28 px-1.5 rounded-2xl bg-black/35 border-2 border-dashed border-amber-400/45 flex items-center justify-center ${overlapCls}`;
+        pickableZone.className = 'min-w-[74px] h-[104px] sm:h-28 px-1.5 rounded-2xl bg-black/35 border-2 border-dashed border-amber-400/45 flex items-center justify-center gap-1';
         pickableZone.innerHTML = state.pickableCards.map((c, idx) => {
           const html = renderCardHTML(c, {
             size: pickSize,
@@ -1702,18 +1892,11 @@
 
       const pendingZone = document.getElementById('pending-zone');
       if (state.pendingPickableCards.length > 0) {
-        const pendingSize = state.pendingPickableCards.length >= 3 ? 'table-sm' : 'table';
-        const pendingOverlapCls = state.pendingPickableCards.length >= 4
-          ? '-space-x-7'
-          : state.pendingPickableCards.length === 3
-            ? '-space-x-5'
-            : state.pendingPickableCards.length === 2
-              ? '-space-x-3'
-              : '';
-        pendingZone.className = `min-w-[74px] h-[104px] sm:h-28 px-1.5 rounded-2xl bg-black/25 border border-white/10 flex items-center justify-center opacity-85 ${pendingOverlapCls}`;
+        const pendingOverlapCls = state.pendingPickableCards.length >= 2 ? '-space-x-8 sm:-space-x-9' : '';
+        pendingZone.className = `min-w-[74px] h-[104px] sm:h-28 px-1.5 rounded-2xl bg-black/25 border border-white/10 flex items-center justify-center opacity-90 ${pendingOverlapCls}`;
         pendingZone.innerHTML = state.pendingPickableCards.map((c, idx) => {
           const html = renderCardHTML(c, {
-            size: pendingSize
+            size: 'pending-stack'
           });
           return html.replace('<div ', `<div style="z-index: ${idx + 1};" `);
         }).join('');
@@ -1794,10 +1977,8 @@
       const isHumanTurn = state.currentPlayerIndex === 0;
 
       if (!isHumanTurn) {
-        const active = state.players[state.currentPlayerIndex];
         bar.innerHTML = `
-          <div class="w-full min-h-[52px] rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center gap-2 text-base font-black text-white/60">
-            <span class="text-xl">${active?.avatar || '⏳'}</span>
+          <div class="w-full min-h-[52px] rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center text-base font-black text-white/60">
             <span>對手回合</span>
           </div>
         `;
@@ -1817,12 +1998,10 @@
                 ✕
               </button>
             ` : ''}
-            <button onclick="handleHumanDiscard()" ${!check.valid ? 'disabled' : ''} class="flex-1 min-h-[52px] px-3 rounded-2xl font-black text-base shadow-lg transition-all active:scale-95 flex items-center justify-center gap-1.5 ${check.valid ? 'bg-amber-400 hover:bg-amber-300 text-slate-950' : 'bg-white/10 text-white/35 cursor-not-allowed'}">
-              <span>⬆️</span>
+            <button onclick="handleHumanDiscard()" ${!check.valid ? 'disabled' : ''} class="flex-1 min-h-[52px] px-3 rounded-2xl font-black text-base shadow-lg transition-all active:scale-95 flex items-center justify-center ${check.valid ? 'bg-amber-400 hover:bg-amber-300 text-slate-950' : 'bg-white/10 text-white/35 cursor-not-allowed'}">
               <span>${check.valid ? `出牌 (${check.label})` : '出牌'}</span>
             </button>
-            <button onclick="handleHumanShowdown()" ${!canShowdown ? 'disabled' : ''} class="min-w-[112px] min-h-[52px] px-4 rounded-2xl font-black text-base shadow-lg transition-all active:scale-95 flex items-center justify-center gap-1.5 shrink-0 ${canShowdown ? 'bg-rose-500 hover:bg-rose-400 text-white pulse-target' : 'bg-white/10 text-white/30 cursor-not-allowed'}">
-              <span>⚡</span>
+            <button onclick="handleHumanShowdown()" ${!canShowdown ? 'disabled' : ''} class="min-w-[112px] min-h-[52px] px-4 rounded-2xl font-black text-base shadow-lg transition-all active:scale-95 flex items-center justify-center shrink-0 ${canShowdown ? 'bg-rose-500 hover:bg-rose-400 text-white pulse-target' : 'bg-white/10 text-white/30 cursor-not-allowed'}">
               <span>攤牌</span>
             </button>
           </div>
@@ -1832,22 +2011,32 @@
 
       if (state.turnPhase === 'MOVE2') {
         const hasPickable = state.pickableCards.length > 0;
-        const pickLabel = hasPickable
-          ? (state.pickableCards.length === 1
-              ? (state.pickableCards[0].isJoker ? '撿牌 (鬼牌)' : `撿牌 (${SUIT_SYMBOL[state.pickableCards[0].suit]}${RANK_TEXT[state.pickableCards[0].rank]})`)
-              : '撿牌 (點牌桌)')
-          : '撿牌';
+        const pickButtonsHtml = hasPickable
+          ? state.pickableCards.map(c => {
+              const cardText = c.isJoker
+                ? (c.color === 'red' ? '紅鬼' : '黑鬼')
+                : `${SUIT_SYMBOL[c.suit]}${RANK_TEXT[c.rank]}`;
+              const cardTextColor = c.color === 'red' ? 'text-rose-700' : 'text-slate-950';
+              return `
+                <button onclick="handlePickDiscardCard('${c.id}')" class="min-h-[52px] px-3 rounded-2xl bg-amber-400 hover:bg-amber-300 active:scale-95 ${cardTextColor} font-black text-base shadow-lg transition-all flex items-center justify-center">
+                  <span>撿 ${cardText}</span>
+                </button>
+              `;
+            }).join('')
+          : `
+            <button disabled class="min-h-[52px] px-3 rounded-2xl bg-white/10 text-white/30 font-black text-base cursor-not-allowed flex items-center justify-center">
+              <span>撿牌</span>
+            </button>
+          `;
 
         bar.innerHTML = `
-          <div class="grid grid-cols-2 gap-2">
-            <button onclick="handleDrawPileTap()" class="min-h-[52px] px-3 rounded-2xl bg-sky-400 hover:bg-sky-300 active:scale-95 text-slate-950 font-black text-base shadow-lg flex items-center justify-center gap-1.5">
-              <span>🃏</span>
+          <div class="flex flex-wrap items-center gap-2">
+            <button onclick="handleDrawPileTap()" class="flex-1 min-w-[96px] min-h-[52px] px-3 rounded-2xl bg-sky-400 hover:bg-sky-300 active:scale-95 text-slate-950 font-black text-base shadow-lg flex items-center justify-center">
               <span>抽牌</span>
             </button>
-            <button onclick="${state.pickableCards.length === 1 ? 'handlePickFirstAvailable()' : 'showToast(\'請直接點擊牌桌上要撿的牌\')'}" ${!hasPickable ? 'disabled' : ''} class="min-h-[52px] px-3 rounded-2xl font-black text-base shadow-lg transition-all active:scale-95 flex items-center justify-center gap-1.5 ${hasPickable ? 'bg-amber-400 hover:bg-amber-300 text-slate-950' : 'bg-white/10 text-white/30 cursor-not-allowed'}">
-              <span>📥</span>
-              <span>${pickLabel}</span>
-            </button>
+            <div class="flex flex-wrap items-center gap-1.5 flex-[2] justify-end">
+              ${pickButtonsHtml}
+            </div>
           </div>
         `;
       }
@@ -1857,112 +2046,10 @@
       if (state.players.length > 0) renderAll();
     });
 
-    function initHandSwipeControls() {
-      const container = document.getElementById('human-hand-container');
-      if (!container) return;
-
-      const SWIPE_THRESHOLD = 40;
-      let activePointerId = null;
-      let isSwiping = false;
-      let swipeTargetSelect = true;
-      let visitedIds = new Set();
-      let startX = 0;
-      let startY = 0;
-
-      function applyCardSwipeState(cardId) {
-        if (!cardId || visitedIds.has(cardId)) return;
-        visitedIds.add(cardId);
-        const currentlySelected = state.selectedIds.has(cardId);
-        if (swipeTargetSelect && !currentlySelected) {
-          state.selectedIds.add(cardId);
-          playSound('tap');
-          renderAll();
-        } else if (!swipeTargetSelect && currentlySelected) {
-          state.selectedIds.delete(cardId);
-          playSound('tap');
-          renderAll();
-        }
-      }
-
-      function onPointerDown(e) {
-        if (state.currentPlayerIndex !== 0 || state.turnPhase !== 'MOVE1') return;
-        if (activePointerId !== null) return;
-
-        activePointerId = e.pointerId;
-        startX = e.clientX;
-        startY = e.clientY;
-        isSwiping = false;
-        visitedIds.clear();
-
-        if (container.setPointerCapture) {
-          try { container.setPointerCapture(e.pointerId); } catch (err) {}
-        }
-
-        const el = document.elementFromPoint(e.clientX, e.clientY);
-        const cardEl = el ? el.closest('[data-hand-card-id]') : null;
-        if (cardEl) {
-          const cid = cardEl.getAttribute('data-hand-card-id');
-          swipeTargetSelect = !state.selectedIds.has(cid);
-          visitedIds.add(cid);
-        } else {
-          swipeTargetSelect = true;
-        }
-      }
-
-      function onPointerMove(e) {
-        if (e.pointerId !== activePointerId) return;
-        if (state.currentPlayerIndex !== 0 || state.turnPhase !== 'MOVE1') return;
-
-        const dx = Math.abs(e.clientX - startX);
-        const dy = Math.abs(e.clientY - startY);
-
-        if (!isSwiping && (dx >= SWIPE_THRESHOLD || dy >= SWIPE_THRESHOLD)) {
-          isSwiping = true;
-          visitedIds.forEach(cid => {
-            const currentlySelected = state.selectedIds.has(cid);
-            if (swipeTargetSelect && !currentlySelected) {
-              state.selectedIds.add(cid);
-              playSound('tap');
-              renderAll();
-            } else if (!swipeTargetSelect && currentlySelected) {
-              state.selectedIds.delete(cid);
-              playSound('tap');
-              renderAll();
-            }
-          });
-        }
-
-        if (isSwiping) {
-          if (e.cancelable) e.preventDefault();
-          const el = document.elementFromPoint(e.clientX, e.clientY);
-          const cardEl = el ? el.closest('[data-hand-card-id]') : null;
-          if (cardEl) {
-            applyCardSwipeState(cardEl.getAttribute('data-hand-card-id'));
-          }
-        }
-      }
-
-      function onPointerUp(e) {
-        if (e.pointerId !== activePointerId) return;
-        if (container.releasePointerCapture) {
-          try { container.releasePointerCapture(e.pointerId); } catch (err) {}
-        }
-        activePointerId = null;
-        isSwiping = false;
-        visitedIds.clear();
-      }
-
-      container.addEventListener('pointerdown', onPointerDown);
-      container.addEventListener('pointermove', onPointerMove);
-      container.addEventListener('pointerup', onPointerUp);
-      container.addEventListener('pointercancel', onPointerUp);
-    }
-
     window.onload = function() {
       renderSoundButton();
       syncSettingsUI();
-      initHandSwipeControls();
-      applySettingsAndRestart();
+      openStartMenu();
     };
   </script>
 </body>
