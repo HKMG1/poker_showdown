@@ -873,12 +873,45 @@
 
     // --- History Logging ---
     function recordHistory(type, player, cards = []) {
-      state.historyLogs.unshift({
-        id: state.historyLogs.length + 1,
-        type,
-        player: player ? { name: player.name, avatar: player.avatar, id: player.id } : null,
-        cards: cards.map(c => ({ ...c }))
-      });
+      const cardCopies = cards.map(c => ({ ...c }));
+      if (type === 'INIT') {
+        state.historyLogs.push({
+          id: state.historyLogs.length + 1,
+          type: 'INIT',
+          cards: cardCopies
+        });
+        return;
+      }
+
+      if (type === 'DISCARD' || type === 'SHOWDOWN') {
+        state.historyLogs.push({
+          id: state.historyLogs.length + 1,
+          type: 'TURN',
+          player: { name: player.name, avatar: player.avatar, id: player.id },
+          move1Type: type,
+          move1Cards: cardCopies,
+          move2Type: null,
+          move2Cards: []
+        });
+        return;
+      }
+
+      // Attach Move 2 ('DRAW' or 'PICK') to the same player's current turn row
+      const lastEntry = state.historyLogs[state.historyLogs.length - 1];
+      if (lastEntry && lastEntry.type === 'TURN' && lastEntry.player.id === player.id && !lastEntry.move2Type) {
+        lastEntry.move2Type = type;
+        lastEntry.move2Cards = cardCopies;
+      } else {
+        state.historyLogs.push({
+          id: state.historyLogs.length + 1,
+          type: 'TURN',
+          player: { name: player.name, avatar: player.avatar, id: player.id },
+          move1Type: null,
+          move1Cards: [],
+          move2Type: type,
+          move2Cards: cardCopies
+        });
+      }
     }
 
     function openHistory(tab = state.historyTab || 'actions') {
@@ -907,40 +940,92 @@
         if (state.historyLogs.length === 0) {
           listEl.innerHTML = `<div class="text-center text-white/40 text-base font-black py-8">暫無紀錄</div>`;
         } else {
-          listEl.innerHTML = state.historyLogs.map(entry => {
+          const renderStackedMini = (cards) => {
+            if (!cards || cards.length === 0) return '';
+            const overlap = cards.length >= 2 ? '-space-x-4' : '';
+            return `<div class="flex items-center ${overlap}">${cards.map((c, i) =>
+              renderCardHTML(c, { size: 'mini' }).replace('<div ', `<div style="z-index:${i + 1};" `)
+            ).join('')}</div>`;
+          };
+
+          listEl.innerHTML = state.historyLogs.map((entry, idx) => {
             if (entry.type === 'INIT') {
-              const cHtml = entry.cards.map(c => renderCardHTML(c, { size: 'mini' })).join('');
               return `
                 <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-white/5 border border-white/10">
                   <span class="px-2 py-0.5 rounded-md bg-amber-400/20 text-amber-300 text-xs font-black">翻開首牌</span>
-                  <div class="flex items-center gap-1">${cHtml}</div>
+                  ${renderStackedMini(entry.cards)}
                 </div>
               `;
             }
 
-            const badgeMap = {
-              DISCARD: { text: '棄牌', cls: 'bg-rose-500/25 text-rose-300 border-rose-400/30' },
-              PICK: { text: '撿牌', cls: 'bg-amber-400/25 text-amber-300 border-amber-400/30' },
-              DRAW: { text: '抽牌', cls: 'bg-sky-400/25 text-sky-300 border-sky-400/30' },
-              SHOWDOWN: { text: '攤牌', cls: 'bg-emerald-400/25 text-emerald-300 border-emerald-400/30' }
-            };
-            const badge = badgeMap[entry.type] || badgeMap.DISCARD;
+            // Backward compatibility if an older save had flat entries
+            if (entry.type !== 'TURN') {
+              const badgeMap = {
+                DISCARD: { text: '棄', cls: 'bg-rose-500/25 text-rose-300 border-rose-400/30' },
+                PICK: { text: '撿', cls: 'bg-amber-400/25 text-amber-300 border-amber-400/30' },
+                DRAW: { text: '抽', cls: 'bg-sky-400/25 text-sky-300 border-sky-400/30' },
+                SHOWDOWN: { text: '攤牌', cls: 'bg-emerald-400/25 text-emerald-300 border-emerald-400/30' }
+              };
+              const badge = badgeMap[entry.type] || badgeMap.DISCARD;
+              const cardsDisplay = entry.type === 'DRAW'
+                ? `<div class="w-8 h-11 card-back"></div>`
+                : renderStackedMini(entry.cards);
+              return `
+                <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-white/5 border border-white/10">
+                  <div class="flex items-center gap-1.5">
+                    <span class="text-lg">${entry.player.avatar}</span>
+                    <span class="text-sm font-black text-white">${entry.player.name}</span>
+                    <span class="px-2 py-0.5 rounded-md border text-xs font-black ${badge.cls}">${badge.text}</span>
+                  </div>
+                  ${cardsDisplay}
+                </div>
+              `;
+            }
 
-            let cardsDisplay = '';
-            if (entry.type === 'DRAW') {
-              cardsDisplay = `<div class="w-8 h-11 card-back"></div>`;
-            } else {
-              cardsDisplay = entry.cards.map(c => renderCardHTML(c, { size: 'mini' })).join('');
+            const move1Html = entry.move1Type === 'SHOWDOWN'
+              ? `
+                <div class="flex items-center gap-1">
+                  <span class="px-1.5 py-0.5 rounded bg-emerald-400/25 border border-emerald-400/35 text-emerald-300 text-xs font-black">攤牌</span>
+                  ${renderStackedMini(entry.move1Cards)}
+                </div>
+              `
+              : entry.move1Type === 'DISCARD'
+                ? `
+                  <div class="flex items-center gap-1">
+                    <span class="px-1.5 py-0.5 rounded bg-rose-500/25 border border-rose-400/35 text-rose-300 text-xs font-black">棄</span>
+                    ${renderStackedMini(entry.move1Cards)}
+                  </div>
+                `
+                : '';
+
+            let move2Html = '';
+            if (entry.move2Type === 'DRAW') {
+              move2Html = `
+                <div class="flex items-center gap-1">
+                  <span class="px-1.5 py-0.5 rounded bg-sky-400/25 border border-sky-400/35 text-sky-300 text-xs font-black">抽</span>
+                  <div class="w-7 h-10 card-back rounded-md shrink-0"></div>
+                </div>
+              `;
+            } else if (entry.move2Type === 'PICK') {
+              move2Html = `
+                <div class="flex items-center gap-1">
+                  <span class="px-1.5 py-0.5 rounded bg-amber-400/25 border border-amber-400/35 text-amber-300 text-xs font-black">撿</span>
+                  ${renderStackedMini(entry.move2Cards)}
+                </div>
+              `;
             }
 
             return `
-              <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-white/5 border border-white/10">
-                <div class="flex items-center gap-2">
-                  <span class="text-xl">${entry.player.avatar}</span>
-                  <span class="text-sm font-black text-white">${entry.player.name}</span>
-                  <span class="px-2 py-0.5 rounded-md border text-xs font-black ${badge.cls}">${badge.text}</span>
+              <div class="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-white/5 border border-white/10">
+                <div class="flex items-center gap-1.5 min-w-0 shrink-0">
+                  <span class="text-xs font-black text-white/40 w-4">${idx}.</span>
+                  <span class="text-lg leading-none">${entry.player.avatar}</span>
+                  <span class="text-sm font-black text-white truncate max-w-[64px]">${entry.player.name}</span>
                 </div>
-                <div class="flex items-center gap-1">${cardsDisplay}</div>
+                <div class="flex items-center gap-2 shrink-0">
+                  ${move1Html}
+                  ${move2Html}
+                </div>
               </div>
             `;
           }).join('');
@@ -1431,6 +1516,7 @@
           avatar: item.player.avatar,
           rank: item.rank,
           isCaller: item.playerIndex === callerIndex,
+          hasJoker: item.player.hand.some(c => c.isJoker),
           added: item.addedPoints,
           total: item.player.score
         }))
@@ -1583,7 +1669,6 @@
         if (state.pickableCards.length > 0) {
           const anyOtherCanShowdown = state.players.some(p => p.id !== ai.id && p.hand.length <= 3);
 
-          // 1. If no other player can immediately showdown, prioritize picking a Joker
           if (!anyOtherCanShowdown) {
             const jokerCard = state.pickableCards.find(c => c.isJoker);
             if (jokerCard) {
@@ -1591,7 +1676,6 @@
             }
           }
 
-          // 2. Otherwise check for low-point cards (<= 3 pts) or matching pairs
           if (!pickedCard) {
             for (const candidate of state.pickableCards) {
               if (candidate.isJoker) continue;
