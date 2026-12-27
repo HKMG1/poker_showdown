@@ -139,6 +139,9 @@
         <button id="btn-menu-continue" onclick="continueSavedGame()" class="hidden w-full min-h-[54px] rounded-2xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.98] text-slate-950 font-black text-lg shadow-lg transition-transform">
           繼續遊戲
         </button>
+        <button onclick="openRules()" class="w-full min-h-[54px] rounded-2xl bg-white/10 hover:bg-white/20 active:scale-[0.98] border border-white/15 text-emerald-200 font-black text-lg shadow transition-transform">
+          📖 規則說明
+        </button>
         <button onclick="openSettings()" class="w-full min-h-[54px] rounded-2xl bg-white/10 hover:bg-white/20 active:scale-[0.98] border border-white/15 text-white font-black text-lg shadow transition-transform">
           ⚙️ 設定
         </button>
@@ -160,7 +163,7 @@
         </div>
         <div class="flex items-baseline gap-1.5">
           <span class="text-base font-black text-amber-300 tracking-wide">攤牌</span>
-          <span id="header-round-badge" class="px-2 py-0.5 rounded-lg bg-white/10 text-sm font-black text-emerald-200">1/30</span>
+          <span id="header-round-badge" class="px-2 py-0.5 rounded-lg bg-white/10 text-sm font-black text-emerald-200">1/20</span>
         </div>
       </div>
 
@@ -338,9 +341,9 @@
         <div>
           <div class="flex justify-between items-center mb-1.5">
             <label class="text-sm font-black text-emerald-200">🔄 回合數</label>
-            <span id="settings-rounds-label" class="text-base font-black text-amber-300">30</span>
+            <span id="settings-rounds-label" class="text-base font-black text-amber-300">20</span>
           </div>
-          <input id="settings-rounds-slider" type="range" min="1" max="50" value="30" oninput="updateRoundsLabel(this.value)" class="w-full h-3 bg-white/20 rounded-lg accent-amber-400 cursor-pointer" />
+          <input id="settings-rounds-slider" type="range" min="1" max="50" value="20" oninput="updateRoundsLabel(this.value)" class="w-full h-3 bg-white/20 rounded-lg accent-amber-400 cursor-pointer" />
         </div>
 
         <!-- Reveal Picked Discard Card Toggle -->
@@ -351,6 +354,17 @@
           </div>
           <button id="btn-toggle-reveal" onclick="toggleRevealSetting()" class="w-16 h-9 rounded-full bg-amber-400 p-1 transition-colors shrink-0 relative">
             <span id="dot-toggle-reveal" class="block w-7 h-7 rounded-full bg-slate-950 shadow transform translate-x-7 transition-transform"></span>
+          </button>
+        </div>
+
+        <!-- Show Hand Score Toggle -->
+        <div class="flex items-center justify-between bg-white/5 p-3 rounded-xl border border-white/10">
+          <div class="flex items-center gap-2">
+            <span class="text-lg">🧮</span>
+            <span class="text-sm font-black text-emerald-200">顯示手牌點數</span>
+          </div>
+          <button id="btn-toggle-hand-pts" onclick="toggleHandPtsSetting()" class="w-16 h-9 rounded-full bg-amber-400 p-1 transition-colors shrink-0 relative">
+            <span id="dot-toggle-hand-pts" class="block w-7 h-7 rounded-full bg-slate-950 shadow transform translate-x-7 transition-transform"></span>
           </button>
         </div>
 
@@ -378,10 +392,17 @@
   <div id="rules-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3">
     <div class="bg-slate-900 border border-white/15 rounded-2xl w-full max-w-md max-h-[88dvh] flex flex-col shadow-2xl overflow-hidden">
       <div class="flex items-center justify-between px-4 py-3 border-b border-white/10 bg-slate-950/60">
-        <h2 class="text-base font-black text-amber-300">📖 規則速覽</h2>
+        <h2 class="text-base font-black text-amber-300">📖 規則說明</h2>
         <button onclick="closeRules()" class="w-10 h-10 rounded-xl bg-white/10 hover:bg-white/20 text-white text-base font-black flex items-center justify-center">✕</button>
       </div>
       <div class="p-4 space-y-3 overflow-y-auto modal-scroll text-sm text-white/95 font-bold leading-snug">
+        <div class="bg-white/5 p-3 rounded-xl space-y-1">
+          <div class="text-emerald-300 font-black">0️⃣ 遊戲設置</div>
+          <div>• 支援 <strong>2～3 人</strong>對戰，每位玩家開局發 <strong>5 張手牌</strong>。</div>
+          <div>• 牌庫包含 52 張撲克牌與鬼牌（預設 2 張，可在設定調整 0～2 張）。</div>
+          <div>• 預設總回合數為 <strong>20 回合</strong>（可調 1～50 回合），開局另翻開 1 張牌放入可撿區。</div>
+          <div>• 可於設定中自由調整「撿牌明牌」、「顯示手牌點數」、頭像/名稱與開局讓分。</div>
+        </div>
         <div class="bg-white/5 p-3 rounded-xl space-y-1">
           <div class="text-amber-300 font-black">1️⃣ 第一動（三選一）</div>
           <div>• <strong>同點數</strong>：任意張數；鬼牌同色百搭（同組內不可重複花色）。</div>
@@ -396,8 +417,13 @@
         <div class="bg-white/5 p-3 rounded-xl space-y-1">
           <div class="text-rose-300 font-black">3️⃣ 攤牌計分（低分勝）</div>
           <div>• 點數：A=1，J/Q/K=10，鬼牌=20（同分並列較大名次）。</div>
-          <div>• 攤牌第 1 名：<strong>+0</strong>；非第 1 名：<strong>max(3N, 10+2L)</strong>；墊底：<strong>max(6N, 10+2L)</strong>。</div>
+          <div>• 攤牌第 1 名：<strong>+0</strong>；非第 1 名：<strong>max(3N, 10+2L)</strong>；3 人墊底：<strong>max(6N, 10+2L)</strong>。</div>
+          <div>• <strong>2 人對戰</strong>攤牌失敗：僅罰 <strong>max(3N, 10+2L)</strong>。</div>
           <div>• 其他人：<strong>+N</strong>（最後一名 <strong>+2N</strong>）。下回合由本局加分最多者（並列則隨機）先攻。</div>
+        </div>
+        <div class="bg-white/5 p-3 rounded-xl space-y-1">
+          <div class="text-amber-200 font-black">🏆 最終勝負</div>
+          <div>• 完成設定的總回合數後，累計<strong>總分最低者</strong>獲勝成為總冠軍（同分並列冠軍）。</div>
         </div>
       </div>
       <div class="p-3 border-t border-white/10 bg-slate-950/60">
@@ -411,7 +437,7 @@
     <div class="bg-slate-900 border border-amber-400/50 rounded-2xl w-full max-w-md max-h-[90dvh] flex flex-col shadow-2xl overflow-hidden">
       <div class="px-4 py-3 bg-gradient-to-r from-amber-500/25 to-emerald-500/20 border-b border-white/10 flex items-center justify-between">
         <h2 id="showdown-title" class="text-base font-black text-amber-300">📣 攤牌結算</h2>
-        <span id="showdown-round-tag" class="px-2.5 py-0.5 rounded-lg bg-black/50 text-sm font-black text-white">1/30</span>
+        <span id="showdown-round-tag" class="px-2.5 py-0.5 rounded-lg bg-black/50 text-sm font-black text-white">1/20</span>
       </div>
       <div id="showdown-results-list" class="p-3 space-y-2.5 overflow-y-auto modal-scroll flex-1">
         <!-- Populated dynamically -->
@@ -542,8 +568,9 @@
     const settings = {
       playerCount: 3,
       jokerCount: 2,
-      maxRounds: 30,
+      maxRounds: 20,
       revealPickedCard: true,
+      showHandPoints: true,
       handicaps: [0, 0, 0, 0],
       customNames: ['你', '阿明', '小美', '大華'],
       customAvatars: ['😎', '🦊', '🐱', '🐼']
@@ -807,6 +834,73 @@
       };
     }
 
+    function orderDiscardedCards(cards) {
+      if (!cards || cards.length <= 1) return cards ? [...cards] : [];
+      const suitOrder = { spades: 1, hearts: 2, clubs: 3, diamonds: 4 };
+      const regulars = cards.filter(c => !c.isJoker);
+      const jokers = cards.filter(c => c.isJoker);
+
+      if (regulars.length === 0) {
+        return [...cards].sort((a, b) => (a.color === 'red' ? -1 : 1));
+      }
+
+      // 1. Check Same-Rank Set: order by suit ascending, placing jokers in the missing matching-color suits
+      const targetRank = regulars[0].rank;
+      if (regulars.every(c => c.rank === targetRank)) {
+        const usedSuits = new Set(regulars.map(c => c.suit));
+        const redJokers = jokers.filter(j => j.color === 'red');
+        const blackJokers = jokers.filter(j => j.color === 'black');
+        const ordered = [];
+        for (const s of ['spades', 'hearts', 'clubs', 'diamonds']) {
+          if (usedSuits.has(s)) {
+            ordered.push(regulars.find(c => c.suit === s));
+          } else if ((s === 'hearts' || s === 'diamonds') && redJokers.length > 0) {
+            ordered.push(redJokers.shift());
+          } else if ((s === 'spades' || s === 'clubs') && blackJokers.length > 0) {
+            ordered.push(blackJokers.shift());
+          }
+        }
+        return [...ordered, ...redJokers, ...blackJokers];
+      }
+
+      // 2. Check Straight Flush: place jokers at the exact missing rank slot(s) in ascending order
+      const len = cards.length;
+      const jokerQueue = [...jokers];
+      for (let start = 1; start <= 15 - len; start++) {
+        const windowSet = new Set();
+        for (let offset = 0; offset < len; offset++) windowSet.add(start + offset);
+
+        const posToCard = new Map();
+        let possible = true;
+        for (const c of regulars) {
+          const candidates = c.rank === 1 ? [1, 14] : [c.rank];
+          const hit = candidates.find(pos => windowSet.has(pos) && !posToCard.has(pos));
+          if (hit === undefined) {
+            possible = false;
+            break;
+          }
+          posToCard.set(hit, c);
+        }
+
+        if (possible && posToCard.size + jokers.length === len) {
+          const ordered = [];
+          for (let offset = 0; offset < len; offset++) {
+            const pos = start + offset;
+            if (posToCard.has(pos)) ordered.push(posToCard.get(pos));
+            else if (jokerQueue.length > 0) ordered.push(jokerQueue.shift());
+          }
+          return ordered;
+        }
+      }
+
+      // Fallback: ascending by rank, then suit
+      return [...cards].sort((a, b) => {
+        if (a.isJoker !== b.isJoker) return a.isJoker ? 1 : -1;
+        if (a.rank !== b.rank) return a.rank - b.rank;
+        return (suitOrder[a.suit] || 9) - (suitOrder[b.suit] || 9);
+      });
+    }
+
     function validateStraightFlush(cards) {
       if (cards.length < 3 || cards.length > 14) {
         return { valid: false };
@@ -958,7 +1052,6 @@
               `;
             }
 
-            // Backward compatibility if an older save had flat entries
             if (entry.type !== 'TURN') {
               const badgeMap = {
                 DISCARD: { text: '棄', cls: 'bg-rose-500/25 text-rose-300 border-rose-400/30' },
@@ -1038,34 +1131,47 @@
         if (state.roundScoreHistory.length === 0) {
           listEl.innerHTML = `<div class="text-center text-white/40 text-base font-black py-8">尚未有回合結算紀錄</div>`;
         } else {
-          listEl.innerHTML = state.roundScoreHistory.map(rec => {
-            const rowsHtml = rec.entries.map(e => `
-              <div class="flex items-center justify-between py-1.5 px-2.5 rounded-lg bg-black/30">
-                <div class="flex items-center gap-1.5">
-                  <span class="text-xs font-black text-amber-300/90 w-6">#${e.rank}</span>
-                  <span class="text-base">${e.avatar}</span>
-                  <span class="text-sm font-black text-white">${e.name}</span>
-                  ${e.isCaller && !rec.callerSuccess ? '<span class="px-1.5 py-0.5 rounded bg-rose-500/30 text-rose-300 text-[10px] font-black">失敗</span>' : ''}
-                </div>
-                <div class="flex items-center gap-2.5">
-                  <span class="text-sm font-black ${e.added === 0 ? 'text-emerald-400' : 'text-rose-400'}">+${e.added}</span>
-                  <span class="text-xs font-black text-white/70">總 ${e.total}</span>
-                </div>
-              </div>
-            `).join('');
-
-            return `
-              <div class="p-3 rounded-xl bg-white/5 border border-white/10 space-y-2">
-                <div class="flex items-center justify-between">
-                  <span class="px-2 py-0.5 rounded-md bg-amber-400/20 text-amber-300 text-xs font-black">第 ${rec.round} 回合</span>
-                  <span class="text-xs font-black ${rec.callerSuccess ? 'text-emerald-300' : 'text-rose-300'}">
-                    ${rec.callerAvatar} ${rec.callerName} ${rec.callerSuccess ? '攤牌成功' : '攤牌失敗'}
-                  </span>
-                </div>
-                <div class="space-y-1">${rowsHtml}</div>
-              </div>
-            `;
+          const orderedPlayers = [...state.players];
+          const sortedTotals = orderedPlayers.map(p => p.score).sort((a, b) => a - b);
+          const headerCols = orderedPlayers.map(p =>
+            `<th class="px-2 py-2 text-center font-black text-white">${p.avatar}<br><span class="text-xs">${p.name}</span></th>`
+          ).join('');
+          const bodyRows = [...state.roundScoreHistory].reverse().map(rec => {
+            const cols = orderedPlayers.map(p => {
+              const e = rec.entries.find(x => x.id === p.id);
+              const val = e ? e.added : 0;
+              let cls = 'text-emerald-400';
+              if ((e && e.hasJoker) || val >= 51) cls = 'text-red-700';
+              else if (val >= 31) cls = 'text-rose-400';
+              else if (val >= 16) cls = 'text-amber-300';
+              return `<td class="px-2 py-1.5 text-center font-black ${cls}">${val === 0 ? '0' : '+' + val}</td>`;
+            }).join('');
+            return `<tr class="border-t border-white/10"><td class="px-2 py-1.5 text-center font-black text-white/60">${rec.round}</td>${cols}</tr>`;
           }).join('');
+          const totalCols = orderedPlayers.map(p => {
+            const rank = sortedTotals.indexOf(p.score) + 1;
+            return `<td class="px-2 py-2 text-center font-black text-amber-300">${p.score} <span class="text-xs text-white/70">(#${rank})</span></td>`;
+          }).join('');
+
+          listEl.innerHTML = `
+            <div class="overflow-x-auto bg-white/5 rounded-2xl border border-white/10">
+              <table class="w-full text-sm">
+                <thead>
+                  <tr class="bg-slate-950/60">
+                    <th class="px-2 py-2 text-center font-black text-emerald-300">回合</th>
+                    ${headerCols}
+                  </tr>
+                </thead>
+                <tbody>${bodyRows}</tbody>
+                <tfoot>
+                  <tr class="border-t-2 border-amber-400/40 bg-slate-950/60">
+                    <td class="px-2 py-2 text-center font-black text-emerald-300">總分</td>
+                    ${totalCols}
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          `;
         }
       }
     }
@@ -1108,7 +1214,7 @@
 
     function updateRoundsLabel(val) {
       const parsed = parseInt(val, 10);
-      settings.maxRounds = isNaN(parsed) ? 30 : Math.max(1, Math.min(50, parsed));
+      settings.maxRounds = isNaN(parsed) ? 20 : Math.max(1, Math.min(50, parsed));
       const labelEl = document.getElementById('settings-rounds-label');
       if (labelEl) labelEl.textContent = `${settings.maxRounds}`;
     }
@@ -1117,6 +1223,13 @@
       playSound('tap');
       settings.revealPickedCard = !settings.revealPickedCard;
       syncSettingsUI();
+    }
+
+    function toggleHandPtsSetting() {
+      playSound('tap');
+      settings.showHandPoints = !settings.showHandPoints;
+      syncSettingsUI();
+      renderAll();
     }
 
     function adjHandicap(idx, delta) {
@@ -1195,6 +1308,19 @@
         } else {
           revBtn.className = 'w-16 h-9 rounded-full bg-white/20 p-1 transition-colors shrink-0 relative';
           revDot.className = 'block w-7 h-7 rounded-full bg-white shadow transform translate-x-0 transition-transform';
+        }
+      }
+
+      const ptsBtn = document.getElementById('btn-toggle-hand-pts');
+      const ptsDot = document.getElementById('dot-toggle-hand-pts');
+      if (ptsBtn && ptsDot) {
+        const showPts = settings.showHandPoints !== false;
+        if (showPts) {
+          ptsBtn.className = 'w-16 h-9 rounded-full bg-amber-400 p-1 transition-colors shrink-0 relative';
+          ptsDot.className = 'block w-7 h-7 rounded-full bg-slate-950 shadow transform translate-x-7 transition-transform';
+        } else {
+          ptsBtn.className = 'w-16 h-9 rounded-full bg-white/20 p-1 transition-colors shrink-0 relative';
+          ptsDot.className = 'block w-7 h-7 rounded-full bg-white shadow transform translate-x-0 transition-transform';
         }
       }
 
@@ -1329,14 +1455,15 @@
     function executeMove1Discard(playerIndex, cardsToDiscard) {
       playSound('discard');
       const player = state.players[playerIndex];
-      const discardIdSet = new Set(cardsToDiscard.map(c => c.id));
+      const orderedCards = orderDiscardedCards(cardsToDiscard);
+      const discardIdSet = new Set(orderedCards.map(c => c.id));
 
       player.hand = player.hand.filter(c => !discardIdSet.has(c.id));
-      cardsToDiscard.forEach(c => { c.revealed = false; });
+      orderedCards.forEach(c => { c.revealed = false; });
 
-      recordHistory('DISCARD', player, cardsToDiscard);
+      recordHistory('DISCARD', player, orderedCards);
 
-      state.pendingPickableCards = [...cardsToDiscard];
+      state.pendingPickableCards = [...orderedCards];
       state.selectedIds.clear();
       state.turnPhase = 'MOVE2';
 
@@ -1468,7 +1595,7 @@
           if (isFirst) {
             item.addedPoints = 0;
             item.formulaTag = '冠軍 +0';
-          } else if (isLast) {
+          } else if (isLast && state.players.length > 2) {
             item.addedPoints = Math.max(6 * N, 10 + 2 * L);
             item.formulaTag = `max(6N, 10+2L)`;
           } else {
@@ -1539,7 +1666,6 @@
         const isNextStarter = item.player.id === nextStarter.id;
         const displayOrder = idx + 1;
 
-        // Sort player's revealed hand in ascending point/rank order (A=1 .. K=13, Jokers=20 last)
         const sortedHand = [...item.player.hand].sort((a, b) => {
           const ptsDiff = getCardPoints(a) - getCardPoints(b);
           if (ptsDiff !== 0) return ptsDiff;
@@ -1634,7 +1760,7 @@
       document.getElementById('gameover-modal').classList.remove('hidden');
     }
 
-    // --- Smart AI Logic (Protects Aces & Jokers; Grabs Safe Jokers) ---
+    // --- Smart AI Logic (Protects Aces & Jokers; Dynamic Showdown Threshold) ---
     function scheduleAITurn() {
       if (state.aiTimer) clearTimeout(state.aiTimer);
       state.aiTimer = setTimeout(() => {
@@ -1649,7 +1775,20 @@
 
       if (state.turnPhase === 'MOVE1') {
         const pts = getHandTotalPoints(ai.hand);
-        if (ai.hand.length <= 3 && pts <= 7) {
+        const opponents = state.players.filter(p => p.id !== ai.id);
+        const minOppCards = Math.min(...opponents.map(p => p.hand.length));
+        const turnsElapsed = state.historyLogs.filter(e => e.type === 'TURN').length;
+
+        let threshold = 5 + Math.min(4, Math.floor(turnsElapsed / 3));
+        if (minOppCards >= 4) threshold += 2;
+        if (minOppCards <= 2) threshold -= 2;
+        const oppRevealedBonus = opponents.reduce((acc, o) => {
+          const revPts = o.hand.filter(c => c.revealed).reduce((s, c) => s + getCardPoints(c), 0);
+          return acc + (revPts >= 10 ? 2 : 0);
+        }, 0);
+        threshold += oppRevealedBonus;
+
+        if (ai.hand.length <= 3 && pts <= threshold) {
           triggerShowdown(idx);
           return;
         }
@@ -1893,8 +2032,6 @@
 
       oppZone.innerHTML = opponents.map(opp => {
         const isTurn = state.currentPlayerIndex === opp.id;
-        // Only show "可攤牌" highlight when opponent finished their turn with <= 3 cards,
-        // or is currently in MOVE1 (hasn't drawn back up to 4 yet)
         const canShowdownAlert = opp.hand.length <= 3 && (!isTurn || state.turnPhase === 'MOVE1');
         const cardsHTML = opp.hand.map(c => {
           const isPublic = settings.revealPickedCard && Boolean(c.revealed);
@@ -2007,7 +2144,15 @@
 
       document.getElementById('human-avatar').textContent = human.avatar;
       document.getElementById('human-name').textContent = human.name;
-      document.getElementById('human-hand-pts').textContent = getHandTotalPoints(human.hand);
+      const handPtsEl = document.getElementById('human-hand-pts');
+      if (handPtsEl && handPtsEl.parentElement) {
+        if (settings.showHandPoints !== false) {
+          handPtsEl.parentElement.classList.remove('hidden');
+          handPtsEl.textContent = getHandTotalPoints(human.hand);
+        } else {
+          handPtsEl.parentElement.classList.add('hidden');
+        }
+      }
       document.getElementById('human-total-score').textContent = human.score;
 
       const humanPanel = document.getElementById('human-panel');
