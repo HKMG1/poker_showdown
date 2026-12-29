@@ -540,6 +540,7 @@
           <button id="btn-mp-start" onclick="mpStartGame()" class="hidden w-full min-h-[48px] rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.98] text-slate-950 font-black text-base shadow">
             開始對戰
           </button>
+          <div id="mp-relay-status" class="text-[11px] font-bold text-white/40 text-center"></div>
           <div id="mp-guest-hint" class="hidden text-xs font-black text-white/60 text-center py-1">等待房主開始遊戲...</div>
           <button onclick="mpLeaveRoom()" class="w-full min-h-[42px] rounded-xl bg-white/10 hover:bg-white/20 text-white/80 font-black text-sm">
             離開房間
@@ -1204,7 +1205,7 @@
       return true;
     }
 
-    // --- Multiplayer: PeerJS real online (default) + BroadcastChannel tab mode ---
+    // --- Multiplayer: MQTT relay real online (default) + BroadcastChannel tab mode ---
     const mp = {
       active: false,
       isHost: false,
@@ -1212,9 +1213,11 @@
       roomCode: '',
       myIndex: 0,
       channel: null,
-      peer: null,
-      conns: {},
-      hostConn: null,
+      mqtt: null,
+      mqttClients: [],
+      mqttTopic: '',
+      msgSeq: 0,
+      seenMids: new Set(),
       connecting: false,
       lobbyPlayers: [],
       clientId: `c_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`,
@@ -1234,10 +1237,11 @@
         try { mp.channel.close(); } catch (e) {}
         mp.channel = null;
       }
-      Object.values(mp.conns || {}).forEach(c => { try { c.close(); } catch (e) {} });
-      mp.conns = {};
-      if (mp.hostConn) { try { mp.hostConn.close(); } catch (e) {} mp.hostConn = null; }
-      if (mp.peer) { try { mp.peer.destroy(); } catch (e) {} mp.peer = null; }
+      (mp.mqttClients || []).forEach(c => { try { c.end(true); } catch (e) {} });
+      mp.mqttClients = [];
+      mp.mqtt = null;
+      mp.mqttTopic = '';
+      mp.seenMids = new Set();
       mp.connecting = false;
       mp.active = false;
       mp.isHost = false;
@@ -1342,56 +1346,94 @@
       }
     }
 
-    let peerJsPromise = null;
-    function mpLoadPeerJS() {
-      if (typeof Peer !== 'undefined') return Promise.resolve(true);
-      if (peerJsPromise) return peerJsPromise;
-      peerJsPromise = new Promise(resolve => {
+    let mqttPromise = null;
+    function mpLoadMqtt() {
+      if (typeof mqtt !== 'undefined') return Promise.resolve(true);
+      if (mqttPromise) return mqttPromise;
+      mqttPromise = new Promise(resolve => {
         const script = document.createElement('script');
-        script.src = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
-        script.onload = () => resolve(typeof Peer !== 'undefined');
-        script.onerror = () => { peerJsPromise = null; resolve(false); };
+        script.src = 'https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js';
+        script.onload = () => resolve(typeof mqtt !== 'undefined');
+        script.onerror = () => { mqttPromise = null; resolve(false); };
         document.head.appendChild(script);
       });
-      return peerJsPromise;
+      return mqttPromise;
     }
 
-    function mpPeerId(code) { return 'showdown-duel-' + code.toLowerCase(); }
+    function mpTopic(code) { return 'showdown-duel/' + code.toLowerCase(); }
 
-    function mpSend(msg, exceptConn) {
+    function mpSend(msg) {
       if (mp.transport === 'tab') {
         if (mp.channel) { try { mp.channel.postMessage(msg); } catch (e) {} }
         return;
       }
-      if (mp.isHost) {
-        Object.values(mp.conns).forEach(c => {
-          if (c !== exceptConn && c.open) { try { c.send(msg); } catch (e) {} }
-        });
-      } else if (mp.hostConn && mp.hostConn.open) {
-        try { mp.hostConn.send(msg); } catch (e) {}
+      if (mp.mqttTopic && mp.mqttClients.length) {
+        const payload = JSON.stringify({ from: mp.clientId, mid: mp.clientId + ':' + (++mp.msgSeq), msg });
+        mp.mqttClients.forEach(c => { try { c.publish(mp.mqttTopic, payload); } catch (e) {} });
       }
     }
 
-    // Host is the hub: guests only connect to the host, so the host relays
-    // guest moves/leaves to the other guests (star topology).
-    function mpRegisterConn(conn) {
-      conn.on('data', msg => {
-        if (msg && msg.clientId) mp.conns[msg.clientId] = conn;
-        mpHandleMessage(msg);
-        if (mp.isHost && msg && (msg.type === 'SYNC_STATE' || msg.type === 'LEAVE')) {
-          mpSend(msg, conn);
-        }
+    // Online transport: public MQTT broker over WebSocket acts as relay.
+    // No WebRTC, so Firefox/Safari/NAT do not matter. Everyone in the room
+    // subscribes to the same topic; own messages are ignored by `from`.
+    const MP_BROKERS = [
+      'wss://mqtt.eclipseprojects.io:443/mqtt',
+      'wss://broker.emqx.io:8084/mqtt',
+      'wss://broker.hivemq.com:8884/mqtt',
+      'wss://test.mosquitto.org:8081/mqtt'
+    ];
+
+    // Connect to every broker in parallel and use all that succeed, so
+    // host and guest meet even if different brokers work on each network.
+    async function mpMqttConnect(code) {
+      const tries = MP_BROKERS.map(url => mpMqttTry(url, code));
+      const all = Promise.all(tries);
+      const quick = new Promise(resolve => setTimeout(async () => {
+        const settled = await Promise.all(tries.map(t => Promise.race([t, Promise.resolve(undefined)])));
+        resolve(settled.filter(Boolean));
+      }, 3000));
+      const clients = await Promise.race([all.then(r => r.filter(Boolean)), quick]);
+      if (clients.length) {
+        // End any broker that connects after we already started.
+        tries.forEach(t => t.then(c => { if (c && !clients.includes(c)) { try { c.end(true); } catch (e) {} } }));
+        return clients;
+      }
+      const rest = (await all).filter(Boolean);
+      return rest.length ? rest : null;
+    }
+
+    function mpMqttTry(url, code) {
+      return new Promise(resolve => {
+        let settled = false;
+        const done = v => { if (!settled) { settled = true; resolve(v); } };
+        let client;
+        try {
+          client = mqtt.connect(url, {
+            clientId: 'showdown-' + mp.clientId,
+            clean: true,
+            connectTimeout: 10000,
+            reconnectPeriod: 2000
+          });
+        } catch (e) { done(null); return; }
+        const topic = mpTopic(code);
+        client.on('connect', () => {
+          client.subscribe(topic, err => done(err ? null : client));
+        });
+        client.on('message', (t, payload) => {
+          if (t !== topic || !mp.mqttClients.includes(client)) return;
+          let data;
+          try { data = JSON.parse(payload.toString()); } catch (e) { return; }
+          if (!data || data.from === mp.clientId || !data.msg) return;
+          if (data.mid) {
+            if (mp.seenMids.has(data.mid)) return;
+            mp.seenMids.add(data.mid);
+            if (mp.seenMids.size > 500) mp.seenMids = new Set([...mp.seenMids].slice(-250));
+          }
+          mpHandleMessage(data.msg);
+        });
+        client.on('error', () => { if (!settled) done(null); });
+        setTimeout(() => { if (!settled) { try { client.end(true); } catch (e) {} } done(null); }, 8000);
       });
-      conn.on('close', () => {
-        const entry = Object.entries(mp.conns).find(([, c]) => c === conn);
-        if (!entry) return;
-        delete mp.conns[entry[0]];
-        if (mp.active && mp.isHost) {
-          mpHandleMessage({ type: 'LEAVE', clientId: entry[0] });
-          mpSend({ type: 'LEAVE', clientId: entry[0] });
-        }
-      });
-      conn.on('error', () => {});
     }
 
     function mpGenerateCode(len) {
@@ -1406,6 +1448,10 @@
       document.getElementById('mp-setup-section').classList.add('hidden');
       document.getElementById('mp-waiting-section').classList.remove('hidden');
       document.getElementById('mp-room-code-display').textContent = code;
+      const rs = document.getElementById('mp-relay-status');
+      if (rs) rs.textContent = mp.transport === 'online'
+        ? `relay 已連接 ${mp.mqttClients.length}/4 · v1229-relay2`
+        : '分頁聯機 · v1229-relay2';
       mpRenderLobby();
     }
 
@@ -1447,33 +1493,16 @@
       }
       mp.connecting = true;
       mpShowError('連接中...');
-      if (!(await mpLoadPeerJS())) { mp.connecting = false; mpShowError('載入線上聯機失敗，請檢查網絡後再試。'); return; }
-      for (let attempt = 0; attempt < 6 && mp.connecting; attempt++) {
-        const code = mpGenerateCode(6);
-        const result = await new Promise(resolve => {
-          const peer = new Peer(mpPeerId(code));
-          let settled = false;
-          const done = v => { if (!settled) { settled = true; resolve(v); } };
-          peer.on('open', () => done({ peer, code }));
-          peer.on('error', err => done({ error: err }));
-          setTimeout(() => done({ error: new Error('timeout') }), 12000);
-        });
-        if (!mp.connecting) { if (result.peer) result.peer.destroy(); return; }
-        if (result.peer) {
-          mp.peer = result.peer;
-          mp.active = true; mp.isHost = true; mp.joined = true; mp.connecting = false;
-          mp.roomCode = result.code; mp.myIndex = 0;
-          mp.lobbyPlayers = [{ id: 0, name: myName, clientId: mp.clientId }];
-          mp.peer.on('connection', conn => mpRegisterConn(conn));
-          mp.peer.on('disconnected', () => { try { mp.peer.reconnect(); } catch (e) {} });
-          mp.peer.on('error', () => {});
-          mpShowWaiting(result.code);
-          return;
-        }
-        if (!result.error || result.error.type !== 'unavailable-id') break;
-      }
-      mp.connecting = false;
-      mpShowError('線上連接失敗，請檢查網絡後再試。');
+      if (!(await mpLoadMqtt())) { mp.connecting = false; mpShowError('載入線上聯機失敗，請檢查網絡後再試。'); return; }
+      const code = mpGenerateCode(6);
+      const clients = await mpMqttConnect(code);
+      if (!mp.connecting) { (clients || []).forEach(c => { try { c.end(true); } catch (e) {} }); return; }
+      if (!clients) { mp.connecting = false; mpShowError('線上連接失敗，請檢查網絡後再試。'); return; }
+      mp.mqttClients = clients; mp.mqtt = clients[0]; mp.mqttTopic = mpTopic(code);
+      mp.active = true; mp.isHost = true; mp.joined = true; mp.connecting = false;
+      mp.roomCode = code; mp.myIndex = 0;
+      mp.lobbyPlayers = [{ id: 0, name: myName, clientId: mp.clientId }];
+      mpShowWaiting(code);
     }
 
     async function mpJoinRoom() {
@@ -1496,43 +1525,26 @@
       }
       mp.connecting = true;
       mpShowError('連接中...');
-      if (!(await mpLoadPeerJS())) { mp.connecting = false; mpShowError('載入線上聯機失敗，請檢查網絡後再試。'); return; }
+      if (!(await mpLoadMqtt())) { mp.connecting = false; mpShowError('載入線上聯機失敗，請檢查網絡後再試。'); return; }
       if (!mp.connecting) return;
-      mp.active = true; mp.isHost = false; mp.joined = false;
+      const clients = await mpMqttConnect(code);
+      if (!mp.connecting) { (clients || []).forEach(c => { try { c.end(true); } catch (e) {} }); return; }
+      if (!clients) { mp.connecting = false; mpShowError('線上連接失敗，請檢查網絡後再試。'); return; }
+      mp.mqttClients = clients; mp.mqtt = clients[0]; mp.mqttTopic = mpTopic(code);
+      mp.active = true; mp.isHost = false; mp.joined = false; mp.connecting = false;
       mp.roomCode = code; mp.myIndex = 0; mp.lobbyPlayers = [];
       mpShowWaiting(code);
-      const peer = new Peer();
-      mp.peer = peer;
-      peer.on('open', () => {
-        if (!mp.active || mp.peer !== peer) return;
-        const conn = peer.connect(mpPeerId(code), { reliable: true });
-        mp.hostConn = conn;
-        conn.on('open', () => {
-          mp.connecting = false;
-          conn.send({ type: 'JOIN_REQ', name: myName, clientId: mp.clientId });
-        });
-        conn.on('data', msg => mpHandleMessage(msg));
-        conn.on('close', () => {
-          if (!mp.active || mp.hostConn !== conn) return;
-          if (state.turnPhase === 'GAMEOVER') return;
-          if (mp.started) mpAbortMatch('房主或玩家離開，對局結束。');
-          else if (!mp.joined) mpFailJoin('找不到房間。請確認房號正確，房主頁面仍然開啟。');
-          else mpAbortMatch('房主或玩家離開，對局結束。');
-        });
-        conn.on('error', () => {});
-      });
-      peer.on('disconnected', () => { try { peer.reconnect(); } catch (e) {} });
-      peer.on('error', err => {
-        if (!mp.active || mp.peer !== peer) return;
-        if (err && err.type === 'peer-unavailable') {
+      const sendJoin = () => {
+        if (!mp.active || mp.joined) return;
+        mpSend({ type: 'JOIN_REQ', name: myName, clientId: mp.clientId });
+        mp.joinTimer = setTimeout(sendJoin, 2500);
+      };
+      sendJoin();
+      setTimeout(() => {
+        if (mp.active && !mp.joined && mp.mqttClients === clients) {
           mpFailJoin('找不到房間。請確認房號正確，房主頁面仍然開啟。');
-        } else if (!mp.joined) {
-          mpFailJoin('線上連接失敗，請檢查網絡後再試。');
         }
-      });
-      mp.joinTimer = setTimeout(() => {
-        if (mp.active && !mp.joined) mpFailJoin('找不到房間。請確認房號正確，房主頁面仍然開啟。');
-      }, 15000);
+      }, 35000);
     }
 
     async function mpCopyRoomCode() {
