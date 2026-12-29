@@ -537,10 +537,12 @@
             <div class="text-xs font-black text-emerald-200 mb-1.5">已加入玩家（最多 3 人）</div>
             <div id="mp-players-list" class="space-y-1.5"></div>
           </div>
+          <button id="btn-mp-add-ai" onclick="mpAddAI()" class="hidden w-full min-h-[42px] rounded-xl bg-sky-500/20 hover:bg-sky-500/30 active:scale-[0.98] text-sky-200 font-black text-sm border border-sky-400/40">
+            加 AI 玩家
+          </button>
           <button id="btn-mp-start" onclick="mpStartGame()" class="hidden w-full min-h-[48px] rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.98] text-slate-950 font-black text-base shadow">
             開始對戰
           </button>
-          <div id="mp-relay-status" class="text-[11px] font-bold text-white/40 text-center"></div>
           <div id="mp-guest-hint" class="hidden text-xs font-black text-white/60 text-center py-1">等待房主開始遊戲...</div>
           <button onclick="mpLeaveRoom()" class="w-full min-h-[42px] rounded-xl bg-white/10 hover:bg-white/20 text-white/80 font-black text-sm">
             離開房間
@@ -753,6 +755,7 @@
       ['房主', 'Host'],
       ['玩家', 'Player'],
       ['開始對戰', 'Start match'],
+      ['加 AI 玩家', 'Add AI player'],
       ['等待房主開始遊戲...', 'Waiting for host to start...'],
       ['離開房間', 'Leave room'],
       ['請選牌', 'Select cards'],
@@ -1448,10 +1451,6 @@
       document.getElementById('mp-setup-section').classList.add('hidden');
       document.getElementById('mp-waiting-section').classList.remove('hidden');
       document.getElementById('mp-room-code-display').textContent = code;
-      const rs = document.getElementById('mp-relay-status');
-      if (rs) rs.textContent = mp.transport === 'online'
-        ? `relay 已連接 ${mp.mqttClients.length}/4 · v1229-relay2`
-        : '分頁聯機 · v1229-relay2';
       mpRenderLobby();
     }
 
@@ -1460,10 +1459,15 @@
       document.getElementById('mp-players-list').innerHTML = mp.lobbyPlayers.map((p, idx) => `
         <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-white/5 border border-white/10">
           <span class="text-sm font-black text-white">${escapeHTML(p.name)}</span>
-          <span class="text-xs font-black px-2 py-0.5 rounded ${idx === 0 ? 'bg-amber-400/20 text-amber-300' : 'bg-sky-400/20 text-sky-300'}">${idx === 0 ? '房主' : '玩家'}</span>
+          <span class="text-xs font-black px-2 py-0.5 rounded ${idx === 0 ? 'bg-amber-400/20 text-amber-300' : 'bg-sky-400/20 text-sky-300'}">${idx === 0 ? '房主' : (p.isAI ? 'AI' : '玩家')}</span>
         </div>
       `).join('');
       const startBtn = document.getElementById('btn-mp-start');
+      const addAiBtn = document.getElementById('btn-mp-add-ai');
+      if (addAiBtn) {
+        const canAdd = mp.isHost && !mp.started && mp.lobbyPlayers.length >= 2 && mp.lobbyPlayers.length < 3;
+        addAiBtn.classList.toggle('hidden', !canAdd);
+      }
       const guestHint = document.getElementById('mp-guest-hint');
       if (mp.isHost) {
         startBtn.classList.remove('hidden');
@@ -1575,6 +1579,18 @@
       document.getElementById('mp-waiting-section').classList.add('hidden');
     }
 
+    function mpAddAI() {
+      if (!mp.active || !mp.isHost || mp.started) return;
+      if (mp.lobbyPlayers.length < 2 || mp.lobbyPlayers.length >= 3) return;
+      playSound('tap');
+      const aiNames = ['阿明', '小美', '大華'];
+      const used = mp.lobbyPlayers.map(p => p.name);
+      const name = aiNames.find(n => !used.includes(n)) || 'AI';
+      mp.lobbyPlayers.push({ id: mp.lobbyPlayers.length, name, clientId: 'ai-' + mp.roomCode, isAI: true });
+      mpRenderLobby();
+      mpSend({ type: 'LOBBY_UPDATE', lobbyPlayers: mp.lobbyPlayers });
+    }
+
     function mpStartGame() {
       if (!mp.active || !mp.isHost || mp.lobbyPlayers.length < 2) return;
       playSound('tap');
@@ -1590,7 +1606,7 @@
       state.players = mp.lobbyPlayers.map((lp, idx) => ({
         id: idx,
         name: lp.name,
-        isHuman: true,
+        isHuman: !lp.isAI,
         score: 0,
         handicap: 0,
         hand: []
@@ -1711,6 +1727,8 @@
         } else {
           document.getElementById('showdown-modal').classList.add('hidden');
           document.getElementById('gameover-modal').classList.add('hidden');
+          const cur = state.players[state.currentPlayerIndex];
+          if (mp.isHost && cur && !cur.isHuman) scheduleAITurn();
         }
       }
     }
@@ -1782,7 +1800,7 @@
         document.getElementById('showdown-modal').classList.add('hidden');
         document.getElementById('gameover-modal').classList.add('hidden');
         const current = state.players[state.currentPlayerIndex];
-        if (!mp.active && current && !current.isHuman) scheduleAITurn();
+        if ((!mp.active || mp.isHost) && current && !current.isHuman) scheduleAITurn();
       }
     }
 
@@ -2796,7 +2814,7 @@
       saveGameProgress();
 
       const starterPlayer = state.players[state.currentPlayerIndex];
-      if (!mp.active && starterPlayer && !starterPlayer.isHuman) {
+      if ((!mp.active || mp.isHost) && starterPlayer && !starterPlayer.isHuman) {
         scheduleAITurn();
       }
     }
@@ -3189,6 +3207,7 @@
 
     // --- Smart AI Logic (Dynamic Showdown Threshold) ---
     function scheduleAITurn(delay = 700) {
+      if (mp.active && !mp.isHost) return;
       if (state.aiTimer) clearTimeout(state.aiTimer);
       const scheduledRound = state.round;
       const scheduledPlayer = state.currentPlayerIndex;
